@@ -73,6 +73,8 @@ function QuickCreateCustomer({
     <label className="qcc-field">
       <span>{label}</span>
       <input
+        type={k === "email" ? "email" : k === "phone" ? "tel" : "text"}
+        inputMode={k === "email" ? "email" : k === "phone" ? "tel" : undefined}
         value={form[k]}
         autoFocus={k === "name"}
         onChange={(e) => setForm({ ...form, [k]: e.target.value })}
@@ -331,6 +333,8 @@ function QuickEditContact({
             <label className="qcc-field">
               <span>Contact phone</span>
               <input
+                type="tel"
+                inputMode="tel"
                 placeholder="e.g. +91 97888 84222"
                 value={form.phone}
                 onChange={(e) => setForm({ ...form, phone: e.target.value })}
@@ -341,6 +345,7 @@ function QuickEditContact({
               <span>Contact email</span>
               <input
                 type="email"
+                inputMode="email"
                 placeholder="e.g. name@example.com"
                 value={form.email}
                 onChange={(e) => setForm({ ...form, email: e.target.value })}
@@ -359,6 +364,356 @@ function QuickEditContact({
           >
             {busy ? "Saving…" : "Save contact"}
           </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+export const DEFAULT_COMPANY_DETAILS: Record<string, string> = {
+  displayName: "Techomie Smart Devices",
+  legalName: "Techomie Smart Devices Private Limited",
+  brandName: "Techomie",
+  tagline: "Smart Homes • Security • Automation • Gate Automation",
+  phone: "07598883121",
+  whatsapp: "07598883121",
+  email: "info.techomie@gmail.com",
+  website: "https://www.techomie.com/",
+  address: "356/2, Church Rd, Sri Murugan Nagar, Phase II, Cheran ma Nagar",
+  city: "Coimbatore",
+  state: "Tamil Nadu",
+  pincode: "641048",
+  country: "India",
+  gstin: "33GIMPP4721H1Z2",
+  bankAccountName: "Techomie Smart Devices",
+  bankName: "Bank of India",
+  bankAccountNumber: "824320110000389",
+  bankIfsc: "BKID0008243",
+  bankBranch: "Peelamedu, Coimbatore",
+  accountType: "Current Account",
+  upiId: "7598883121@ybl",
+};
+
+export function isPhliptonItem(item: any): boolean {
+  if (!item) return false;
+  const name = String(item.name || "").toLowerCase();
+  const series = String(item.series || "").toLowerCase();
+  const brand = String(item.brand || "").toLowerCase();
+  const sku = String(item.sku || "").toUpperCase();
+  const supplierSku = String(item.supplierSku || item.supplier_sku || "").toUpperCase();
+  const source = String(item.source || "").toLowerCase();
+  const image = String(item.image || item.image_key || "").toLowerCase();
+  const desc = String(item.description || item.short_description || "").toLowerCase();
+  const text = `${name} ${series} ${brand} ${sku} ${supplierSku} ${source} ${desc}`;
+
+  return (
+    text.includes("phlipton") ||
+    text.includes("philpton") ||
+    series.includes("titan") ||
+    name.includes("titan") ||
+    series.includes("luxeray") ||
+    name.includes("luxeray") ||
+    sku.startsWith("PN-") ||
+    sku.startsWith("PH-") ||
+    sku.startsWith("NQ-PH-") ||
+    sku.includes("-TT-") ||
+    sku.includes("-LX-") ||
+    supplierSku.startsWith("PN-") ||
+    image.includes("phlipton")
+  );
+}
+
+export function isVarniItem(item: any): boolean {
+  if (!item) return false;
+  if (isPhliptonItem(item)) return false;
+  const name = String(item.name || "").toLowerCase();
+  const series = String(item.series || "").toLowerCase();
+  const brand = String(item.brand || "").toLowerCase();
+  const sku = String(item.sku || "").toUpperCase();
+  const category = String(item.category || "").toLowerCase();
+  const subcategory = String(item.subcategory || "").toLowerCase();
+  const source = String(item.source || "").toLowerCase();
+  const text = `${name} ${series} ${brand} ${sku} ${category} ${subcategory} ${source}`;
+
+  return (
+    text.includes("varni") ||
+    text.includes("fan") ||
+    name.includes("fan") ||
+    series.includes("fan") ||
+    category.includes("fan") ||
+    subcategory.includes("fan") ||
+    series.includes("royal edge") ||
+    series.includes("edge") ||
+    series.includes("touch") ||
+    sku.includes("-RE-") ||
+    sku.includes("-EDG-") ||
+    sku.includes("-TP-") ||
+    category.includes("smart switches")
+  );
+}
+
+export function getDealerItemDiscount(item: any, dealerTier: string = "sub_dealer", quoteGrossValue: number = 0): number {
+  if (dealerTier === "authorized") {
+    if (isPhliptonItem(item)) return 40;
+    if (isVarniItem(item)) return 30;
+    return 0;
+  }
+  if (dealerTier === "sub_dealer") {
+    // 20% discount if order value to Techomie is below ₹2,00,000, and 25% if above ₹2,00,000
+    return quoteGrossValue > 200000 ? 25 : 20;
+  }
+  return 0;
+}
+
+function QuickEditCompanyDetails({
+  snap,
+  onSave,
+  onClose,
+}: {
+  snap: R;
+  onSave: (updatedCompany: R) => void;
+  onClose: () => void;
+}) {
+  const [form, setForm] = useState<R>({
+    ...DEFAULT_COMPANY_DETAILS,
+    ...(snap.company || {}),
+  });
+  const [tab, setTab] = useState<"general" | "address" | "bank">("general");
+
+  const update = (k: string, v: string) => setForm((prev) => ({ ...prev, [k]: v }));
+
+  const submit = () => {
+    onSave(form);
+    onClose();
+  };
+
+  const resetDefaults = () => {
+    setForm({ ...DEFAULT_COMPANY_DETAILS });
+  };
+
+  return (
+    <div className="qcc-backdrop" onClick={onClose}>
+      <div className="qcc-dialog" style={{ width: "min(640px, 95vw)" }} onClick={(e) => e.stopPropagation()}>
+        <header className="qcc-header">
+          <div>
+            <small>PROPOSAL ISSUER &amp; BRANDING</small>
+            <h3>Proposal Company &amp; Contact Details</h3>
+          </div>
+          <button className="qcc-close" onClick={onClose} title="Close">×</button>
+        </header>
+
+        <div style={{ display: "flex", borderBottom: "1px solid #e2e8f0", background: "#f8fafc", padding: "0 18px" }}>
+          {[
+            { id: "general", label: "🏢 Company & Contact" },
+            { id: "address", label: "📍 Address & Tax" },
+            { id: "bank", label: "💳 Bank & Remittance" },
+          ].map((t) => (
+            <button
+              key={t.id}
+              type="button"
+              onClick={() => setTab(t.id as any)}
+              style={{
+                background: "none",
+                border: "none",
+                borderBottom: tab === t.id ? "2px solid #0284c7" : "2px solid transparent",
+                color: tab === t.id ? "#0284c7" : "#64748b",
+                fontWeight: tab === t.id ? 700 : 500,
+                fontSize: "12px",
+                padding: "10px 14px",
+                cursor: "pointer",
+              }}
+            >
+              {t.label}
+            </button>
+          ))}
+        </div>
+
+        <div className="qcc-body" style={{ maxHeight: "65vh", overflowY: "auto", padding: "18px 22px" }}>
+          <p className="qcc-hint" style={{ marginBottom: "14px" }}>
+            Changes made here apply to this quotation proposal's header, footer, contact numbers, and bank details.
+          </p>
+
+          {tab === "general" && (
+            <div className="qcc-form">
+              <label className="qcc-field">
+                <span>Company / Dealership Name ★</span>
+                <input
+                  autoFocus
+                  placeholder="e.g. Apex Smart Living / Techomie Partner"
+                  value={form.displayName || ""}
+                  onChange={(e) => update("displayName", e.target.value)}
+                />
+              </label>
+              <label className="qcc-field">
+                <span>Tagline / Subtitle</span>
+                <input
+                  placeholder="e.g. Smart Homes • Security • Automation"
+                  value={form.tagline || ""}
+                  onChange={(e) => update("tagline", e.target.value)}
+                />
+              </label>
+              <label className="qcc-field">
+                <span>Phone / Helpline ★</span>
+                <input
+                  placeholder="e.g. 07598883121 or +91 98765 43210"
+                  value={form.phone || ""}
+                  onChange={(e) => update("phone", e.target.value)}
+                />
+              </label>
+              <label className="qcc-field">
+                <span>WhatsApp Business Number</span>
+                <input
+                  placeholder="e.g. 07598883121"
+                  value={form.whatsapp || ""}
+                  onChange={(e) => update("whatsapp", e.target.value)}
+                />
+              </label>
+              <label className="qcc-field">
+                <span>Official Contact Email ★</span>
+                <input
+                  type="email"
+                  placeholder="e.g. info@apexsmart.com"
+                  value={form.email || ""}
+                  onChange={(e) => update("email", e.target.value)}
+                />
+              </label>
+              <label className="qcc-field">
+                <span>Official Website URL</span>
+                <input
+                  placeholder="https://www.techomie.com/"
+                  value={form.website || ""}
+                  onChange={(e) => update("website", e.target.value)}
+                />
+              </label>
+            </div>
+          )}
+
+          {tab === "address" && (
+            <div className="qcc-form">
+              <label className="qcc-field">
+                <span>Company GSTIN</span>
+                <input
+                  placeholder="e.g. 33GIMPP4721H1Z2"
+                  value={form.gstin || ""}
+                  onChange={(e) => update("gstin", e.target.value.toUpperCase())}
+                />
+              </label>
+              <label className="qcc-field">
+                <span>Office / Showroom Address</span>
+                <input
+                  placeholder="e.g. 356/2, Church Rd, Sri Murugan Nagar"
+                  value={form.address || ""}
+                  onChange={(e) => update("address", e.target.value)}
+                />
+              </label>
+              <label className="qcc-field">
+                <span>City</span>
+                <input
+                  placeholder="e.g. Coimbatore"
+                  value={form.city || ""}
+                  onChange={(e) => update("city", e.target.value)}
+                />
+              </label>
+              <label className="qcc-field">
+                <span>State</span>
+                <input
+                  placeholder="e.g. Tamil Nadu"
+                  value={form.state || ""}
+                  onChange={(e) => update("state", e.target.value)}
+                />
+              </label>
+              <label className="qcc-field">
+                <span>Postal / PIN Code</span>
+                <input
+                  placeholder="e.g. 641048"
+                  value={form.pincode || ""}
+                  onChange={(e) => update("pincode", e.target.value)}
+                />
+              </label>
+            </div>
+          )}
+
+          {tab === "bank" && (
+            <div className="qcc-form">
+              <label className="qcc-field">
+                <span>Beneficiary / Account Name</span>
+                <input
+                  placeholder="e.g. Techomie Smart Devices"
+                  value={form.bankAccountName || ""}
+                  onChange={(e) => update("bankAccountName", e.target.value)}
+                />
+              </label>
+              <label className="qcc-field">
+                <span>Bank Name</span>
+                <input
+                  placeholder="e.g. Bank of India"
+                  value={form.bankName || ""}
+                  onChange={(e) => update("bankName", e.target.value)}
+                />
+              </label>
+              <label className="qcc-field">
+                <span>Account Number</span>
+                <input
+                  placeholder="e.g. 824320110000389"
+                  value={form.bankAccountNumber || ""}
+                  onChange={(e) => update("bankAccountNumber", e.target.value)}
+                />
+              </label>
+              <label className="qcc-field">
+                <span>IFSC Code</span>
+                <input
+                  placeholder="e.g. BKID0008243"
+                  value={form.bankIfsc || ""}
+                  onChange={(e) => update("bankIfsc", e.target.value.toUpperCase())}
+                />
+              </label>
+              <label className="qcc-field">
+                <span>Bank Branch</span>
+                <input
+                  placeholder="e.g. Peelamedu, Coimbatore"
+                  value={form.bankBranch || ""}
+                  onChange={(e) => update("bankBranch", e.target.value)}
+                />
+              </label>
+              <label className="qcc-field">
+                <span>Account Type</span>
+                <input
+                  placeholder="e.g. Current Account"
+                  value={form.accountType || ""}
+                  onChange={(e) => update("accountType", e.target.value)}
+                />
+              </label>
+              <label className="qcc-field">
+                <span>UPI ID / VPA</span>
+                <input
+                  placeholder="e.g. 7598883121@ybl"
+                  value={form.upiId || ""}
+                  onChange={(e) => update("upiId", e.target.value)}
+                />
+              </label>
+            </div>
+          )}
+        </div>
+
+        <div className="qcc-actions" style={{ justifyContent: "space-between" }}>
+          <button
+            type="button"
+            onClick={resetDefaults}
+            style={{ color: "#64748b", background: "none", border: "1px solid #cbd5e1" }}
+            title="Reset this proposal to standard Techomie details"
+          >
+            ↺ Techomie Defaults
+          </button>
+          <div style={{ display: "flex", gap: "8px" }}>
+            <button type="button" onClick={onClose}>Cancel</button>
+            <button
+              type="button"
+              className="primary"
+              onClick={submit}
+            >
+              ✓ Apply to Proposal
+            </button>
+          </div>
         </div>
       </div>
     </div>
@@ -604,8 +959,18 @@ function parseSwitchSpecs(name?: string, attrs: Record<string, any> = {}): Switc
   return { moduleSize, switches, fan, hasHvSwitch, hasAny16A, plugs };
 }
 
-export default function QuotationsModule({ role, initialFilter }: { role: string; initialFilter?: R }) {
-  const [view, setView] = useState<"list" | "quote">(initialFilter?.id ? "quote" : "list"),
+export default function QuotationsModule({
+  role,
+  initialFilter,
+  currentUser,
+}: {
+  role: string;
+  initialFilter?: R;
+  currentUser?: any;
+}) {
+  const [view, setView] = useState<"list" | "quote">(
+    initialFilter?.id || initialFilter?.action === "create" ? "quote" : "list"
+  ),
     [rows, setRows] = useState<R[]>([]),
     [filters, setFilters] = useState<R>({}),
     [q, setQ] = useState(""),
@@ -651,11 +1016,12 @@ export default function QuotationsModule({ role, initialFilter }: { role: string
     <div className="qmodule">
       <header>
         <div>
-          <small>SALES DOCUMENTS</small>
-          <h1>Quotations</h1>
+          <small>{role === "dealer" ? "DEALER PORTAL" : "SALES DOCUMENTS"}</small>
+          <h1>{role === "dealer" ? "My Quotations" : "Quotations"}</h1>
           <p>
-            Persistent proposals, pricing snapshots, revisions, approvals and
-            project conversion.
+            {role === "dealer"
+              ? "Create client quotations, customize room-by-room smart automation, and generate PDF proposals."
+              : "Persistent proposals, pricing snapshots, revisions, approvals and project conversion."}
           </p>
         </div>
         <button
@@ -790,18 +1156,19 @@ export default function QuotationsModule({ role, initialFilter }: { role: string
         </button>
       </div>
       <div className="qlist">
-        <div className={`qrow qhead ${role === "admin" ? "admin" : ""}`}>
+        <div className={`qrow qhead ${role === "admin" || role === "dealer" ? "admin" : ""}`}>
           <span>Quote</span>
           <span>Customer / Project</span>
           <span>Date / Validity</span>
-          <span>Salesperson</span>
+          <span>{role === "dealer" ? "Consultant" : "Salesperson"}</span>
           <span>Total</span>
           {role === "admin" && <span>Profit</span>}
+          {role === "dealer" && <span>Your Margin</span>}
           <span>Status</span>
           <span>Actions</span>
         </div>
         {rows.map((x) => (
-          <div className={`qrow ${role === "admin" ? "admin" : ""}`} key={x.id} onClick={() => open(x.id)}>
+          <div className={`qrow ${role === "admin" || role === "dealer" ? "admin" : ""}`} key={x.id} onClick={() => open(x.id)}>
             <span>
               <b>{x.number}</b>
               <small>Revision {x.revision || 0}</small>
@@ -825,6 +1192,16 @@ export default function QuotationsModule({ role, initialFilter }: { role: string
                 </b>
                 <small style={{ color: "#64748b" }}>
                   {x.margin != null ? `${x.margin}% margin` : "—"}
+                </small>
+              </span>
+            )}
+            {role === "dealer" && (
+              <span className="qdealer-margin-cell" title="Your Margin (Selling Total - Purchase with GST)">
+                <b style={{ color: (x.dealer_profit ?? 0) >= 0 ? "#15803d" : "#dc2626" }}>
+                  {money(x.dealer_profit ?? 0)}
+                </b>
+                <small style={{ color: "#166534", fontWeight: 600 }}>
+                  {x.dealer_margin != null ? `${x.dealer_margin}% margin` : "—"}
                 </small>
               </span>
             )}
@@ -879,6 +1256,7 @@ export default function QuotationsModule({ role, initialFilter }: { role: string
     <QuoteWorkspace
       id={selected}
       role={role}
+      currentUser={currentUser}
       filters={filters}
       initialCustomerId={initialFilter?.customerId ? String(initialFilter.customerId) : undefined}
       close={() => {
@@ -899,6 +1277,7 @@ export function QuotationWorkspaceRoute({
 }) {
   const [id, setId] = useState<number | null>(quotationId),
     [role, setRole] = useState(""),
+    [userData, setUserData] = useState<any>(null),
     [filters, setFilters] = useState<R | null>(null),
     [message, setMessage] = useState("");
   useEffect(() => {
@@ -918,6 +1297,7 @@ export function QuotationWorkspaceRoute({
         if (!quotationResponse.ok)
           throw new Error(quotations.error || "Unable to load quotation data");
         setRole(auth.user?.role || "sales");
+        setUserData(auth.user);
         setFilters(quotations.filters || {});
       })
       .catch((error) => setMessage(error.message));
@@ -935,6 +1315,7 @@ export function QuotationWorkspaceRoute({
       <QuoteWorkspace
         id={id}
         role={role}
+        currentUser={userData}
         filters={filters}
         initialTab={
           mode === "preview"
@@ -958,6 +1339,7 @@ export function QuotationWorkspaceRoute({
 function QuoteWorkspace({
   id,
   role,
+  currentUser,
   filters,
   close,
   notify,
@@ -967,6 +1349,7 @@ function QuoteWorkspace({
 }: {
   id: number | null;
   role: string;
+  currentUser?: any;
   filters: R;
   close: () => void;
   notify: (s: string) => void;
@@ -974,6 +1357,12 @@ function QuoteWorkspace({
   initialTab?: string;
   initialCustomerId?: string;
 }) {
+  const [dealerTier, setDealerTier] = useState<"authorized" | "sub_dealer">(
+    currentUser?.permissions?.dealerTier || currentUser?.dealerTier || "sub_dealer"
+  );
+  const [dealerCompany, setDealerCompany] = useState<R>(
+    currentUser?.permissions?.dealership || currentUser?.dealership || {}
+  );
   const [quote, setQuote] = useState<R | null>(null),
     [snap, setSnap] = useState<R>({
       details: {
@@ -1002,6 +1391,7 @@ function QuoteWorkspace({
       terms: "",
       warranty: "Techomie Smart Products: 2+4 Years Warranty (2 Years Full Replacement + 4 Years Service Warranty)\nRoyal Edge & Edge Series Switches: 10+10 Years Warranty (10 Years Full Replacement + 10 Years Service Warranty)",
       taxMode: "GST",
+      company: { ...DEFAULT_COMPANY_DETAILS },
     }),
     [tab, setTab] = useState(initialTab),
     [save, setSave] = useState("Saved"),
@@ -1017,9 +1407,11 @@ function QuoteWorkspace({
     [creating, setCreating] = useState(false),
     [branding, setBranding] = useState<R>({}),
     [pdfGenerating, setPdfGenerating] = useState(false),
+    [showCompanyModal, setShowCompanyModal] = useState(false),
     [localCustomers, setLocalCustomers] = useState<R[]>([]),
     [localSites, setLocalSites] = useState<R[]>([]),
     [localFilters, setLocalFilters] = useState<R>({});
+  const [createError, setCreateError] = useState("");
   const timer = useRef<any>(null);
   const allFilters = {
     customers: localFilters.customers || filters.customers || [],
@@ -1043,14 +1435,18 @@ function QuoteWorkspace({
     }
     return false;
   });
-  const totals = useMemo(() => calc(snap), [snap]);
+  const totals = useMemo(() => calc(snap, dealerTier, role), [snap, dealerTier, role]);
   const load = useCallback(async () => {
     if (!id) return;
     const r = await fetch(`/api/quotations/workspace?id=${id}`),
       d = await r.json();
     if (r.ok) {
       setQuote(d.quotation);
-      setSnap(normalizeQuantities(d.quotation.snapshot));
+      const normalizedSnap = normalizeQuantities(d.quotation.snapshot);
+      if (!normalizedSnap.company || Object.keys(normalizedSnap.company).length === 0) {
+        normalizedSnap.company = { ...DEFAULT_COMPANY_DETAILS };
+      }
+      setSnap(normalizedSnap);
       setCustomerId(String(d.quotation.customer_id));
       setSiteId(String(d.quotation.site_id));
       setSalesId(String(d.quotation.sales_id || d.quotation.created_by || ""));
@@ -1064,12 +1460,60 @@ function QuoteWorkspace({
   useEffect(() => {
     load();
   }, [load]);
+  const grossValue = useMemo(() => {
+    return (snap.floors || [])
+      .flatMap((f: R) => (f.rooms || []).flatMap((r: R) => r.items || []))
+      .concat(snap.projectItems || [])
+      .reduce((a: number, x: R) => a + Number(x.price || 0) * (wholeQty(x.qty) || 1), 0);
+  }, [snap]);
+
+  const applyDealerDiscountsToAll = () => {
+    const updatedFloors = JSON.parse(JSON.stringify(snap.floors || []));
+    for (const f of updatedFloors) {
+      for (const r of f.rooms || []) {
+        for (const it of r.items || []) {
+          it.discount = getDealerItemDiscount(it, dealerTier, grossValue);
+        }
+      }
+    }
+    const updatedProjectItems = (snap.projectItems || []).map((it: R) => ({
+      ...it,
+      discount: getDealerItemDiscount(it, dealerTier, grossValue),
+    }));
+    setSnap({ ...snap, floors: updatedFloors, projectItems: updatedProjectItems });
+    setDirty(true);
+    notify(
+      `Dealer discounts applied: ${
+        dealerTier === "authorized"
+          ? "Authorised Partner Tier (up to 40% on eligible NOVIQ product categories)"
+          : grossValue > 200000
+          ? "25% volume discount applied across all items (> ₹2 Lakhs)"
+          : "20% sub-dealer discount applied across all items"
+      }`
+    );
+  };
+
   useEffect(() => {
     fetch("/api/settings")
       .then((r) => (r.ok ? r.json() : null))
-      .then((d) => d?.settings?.branding && setBranding(d.settings.branding))
+      .then((d) => {
+        if (d?.dealer?.dealerTier) setDealerTier(d.dealer.dealerTier);
+        if (d?.dealer?.dealership) setDealerCompany(d.dealer.dealership);
+        if (d?.settings?.branding) setBranding(d.settings.branding);
+      })
       .catch(() => undefined);
   }, []);
+
+  useEffect(() => {
+    if (role === "dealer" && dealerCompany && Object.keys(dealerCompany).length > 0 && !id) {
+      setSnap((prev) => {
+        if (!prev.company || prev.company.displayName === DEFAULT_COMPANY_DETAILS.displayName) {
+          return { ...prev, company: { ...DEFAULT_COMPANY_DETAILS, ...dealerCompany } };
+        }
+        return prev;
+      });
+    }
+  }, [dealerCompany, role, id]);
   const change = (next: R) => {
     setSnap(next);
     setDirty(true);
@@ -1107,12 +1551,18 @@ function QuoteWorkspace({
     return () => clearTimeout(timer.current);
   }, [dirty, quote, persist]);
   const create = async () => {
-    const c = customers.find((x: R) => String(x.id) === customerId),
-      s = (filters.sites || []).find((x: R) => String(x.id) === siteId);
-    if (!c || !s || !snap.details.title)
-      return notify("Select customer, project and enter project title");
+    setCreateError("");
+    const c = customers.find((x: R) => String(x.id) === customerId);
+    const s = allFilters.sites.find((x: R) => String(x.id) === siteId) || (sites || []).find((x: R) => String(x.id) === siteId) || (filters.sites || []).find((x: R) => String(x.id) === siteId);
+    if (!c || !s || !snap.details.title) {
+      const err = !c ? "Please select a customer" : !s ? "Please select a project" : "Please enter project title";
+      setCreateError(err);
+      notify(err);
+      return;
+    }
     setCreating(true);
-    const r = await fetch("/api/quotations", {
+    try {
+      const r = await fetch("/api/quotations", {
         method: "POST",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({
@@ -1127,12 +1577,24 @@ function QuoteWorkspace({
           total: totals.grand,
           salesId: salesId || undefined,
           details: { ...snap.details, customer: c.name, site: s.name },
+          company: snap.company || { ...DEFAULT_COMPANY_DETAILS },
         }),
-      }),
-      d = await r.json();
-    setCreating(false);
-    if (!r.ok) return notify(d.error);
-    onCreated(Number(d.quotation.id));
+      });
+      const d = await r.json().catch(() => ({}));
+      if (!r.ok) {
+        const err = d.error || `Failed to create quotation (${r.status})`;
+        setCreateError(err);
+        notify(err);
+        return;
+      }
+      onCreated(Number(d.quotation.id));
+    } catch (e: any) {
+      const err = e?.message || "Failed to create quotation. Please check network connection.";
+      setCreateError(err);
+      notify(err);
+    } finally {
+      setCreating(false);
+    }
   };
   const action = async (action: string, extra: R = {}) => {
     if (!quote?.id) return;
@@ -1169,7 +1631,7 @@ function QuoteWorkspace({
     notify("Quotation customer and project updated");
     setSave("Saved");
     const customer = customers.find((x: R) => String(x.id) === nextCustomerId);
-    const site = (filters.sites || []).find((x: R) => String(x.id) === nextSiteId);
+    const site = allFilters.sites.find((x: R) => String(x.id) === nextSiteId) || (filters.sites || []).find((x: R) => String(x.id) === nextSiteId);
     if (customer && site) {
       setQuote((current: R) => ({...current, customer_id: Number(nextCustomerId), site_id: nextSiteId, customer_name: customer.name, phone: customer.phone, site_name: site.name, site_address: site.address, city: site.city, state: site.state}));
       setSnap((current: R) => ({...current, details: {...current.details, customer: customer.name, customerName: customer.name, site: site.name, siteName: site.name}}));
@@ -1237,13 +1699,15 @@ function QuoteWorkspace({
             pdf.addPage("a4", "portrait");
           }
           const canvas = await html2canvas(section, {
-            scale: 3,
+            scale: 2.5,
             useCORS: true,
             backgroundColor: "#ffffff",
             logging: false,
             imageTimeout: 20000,
             width: 794,
+            height: 1123,
             windowWidth: 794,
+            windowHeight: 1123,
             scrollX: 0,
             scrollY: 0,
             onclone: (clonedDoc: Document) => {
@@ -1252,6 +1716,29 @@ function QuoteWorkspace({
                 b.style.setProperty("-webkit-font-smoothing", "antialiased");
                 b.style.textRendering = "optimizeLegibility";
               }
+              const clonedPaper = clonedDoc.querySelector(".qpaper") as HTMLElement;
+              if (clonedPaper) {
+                clonedPaper.style.width = "794px";
+                clonedPaper.style.minWidth = "794px";
+                clonedPaper.style.maxWidth = "794px";
+                clonedPaper.style.margin = "0";
+                clonedPaper.style.padding = "0";
+                clonedPaper.style.boxShadow = "none";
+              }
+              const clonedSecs = clonedDoc.querySelectorAll(".qpaper > section");
+              clonedSecs.forEach((s) => {
+                const sec = s as HTMLElement;
+                sec.style.width = "794px";
+                sec.style.minWidth = "794px";
+                sec.style.maxWidth = "794px";
+                sec.style.height = "1123px";
+                sec.style.minHeight = "1123px";
+                sec.style.maxHeight = "1123px";
+                sec.style.boxSizing = "border-box";
+                sec.style.overflow = "hidden";
+                sec.style.margin = "0";
+                sec.style.position = "relative";
+              });
               const pills = clonedDoc.querySelectorAll(".item-pill-badge, .qitemsku");
               pills.forEach((p) => {
                 const el = p as HTMLElement;
@@ -1280,7 +1767,7 @@ function QuoteWorkspace({
             },
           });
           const imgData = canvas.toDataURL("image/jpeg", 0.98);
-          pdf.addImage(imgData, "JPEG", 0, 0, 210, 297, undefined, "SLOW");
+          pdf.addImage(imgData, "JPEG", 0, 0, 210, 297, undefined, "FAST");
         }
 
         const blob = pdf.output("blob");
@@ -1347,7 +1834,9 @@ function QuoteWorkspace({
         setSiteId={setSiteId}
         create={create}
         creating={creating}
+        createError={createError}
         close={close}
+        currentUser={currentUser}
         users={allFilters.users || []}
         salesId={salesId}
         setSalesId={(value:string)=>{const employee=(allFilters.users||[]).find((x:R)=>String(x.id)===value);setSalesId(value);setSnap((current:R)=>({...current,details:{...current.details,quotationByName:employee?.name||""}}))}}
@@ -1388,6 +1877,16 @@ function QuoteWorkspace({
     };
   return (
     <div className="qworkspace">
+      {showCompanyModal && (
+        <QuickEditCompanyDetails
+          snap={snap}
+          onSave={(updatedCompany) => {
+            change({ ...snap, company: updatedCompany });
+            notify("Company & contact details updated on quotation");
+          }}
+          onClose={() => setShowCompanyModal(false)}
+        />
+      )}
       <header>
         <button onClick={close}>← Quotations</button>
         <div>
@@ -1410,6 +1909,27 @@ function QuoteWorkspace({
               <small>PROFIT</small>
               <b style={{ color: (totals.profit ?? 0) >= 0 ? "#059669" : "#dc2626" }}>{money(totals.profit || 0)}</b>
               <span>({totals.margin || 0}%)</span>
+            </div>
+          )}
+          {role === "dealer" && (
+            <div
+              className="qdealer-header-margin"
+              style={{
+                display: "inline-flex",
+                alignItems: "center",
+                gap: "6px",
+                background: "#f0fdf4",
+                border: "1px solid #86efac",
+                padding: "4px 10px",
+                borderRadius: "8px",
+              }}
+              title="Your net margin after buying from Techomie with GST"
+            >
+              <small style={{ fontSize: "10px", fontWeight: 700, color: "#166534" }}>MARGIN</small>
+              <b style={{ color: (totals.dealerProfit ?? 0) >= 0 ? "#15803d" : "#dc2626", fontSize: "13px" }}>
+                {money(totals.dealerProfit || 0)}
+              </b>
+              <span style={{ fontSize: "11px", color: "#166534", fontWeight: 700 }}>({totals.dealerMargin || 0}%)</span>
             </div>
           )}
         </div>
@@ -1468,6 +1988,15 @@ function QuoteWorkspace({
           >
             {pdfGenerating ? "⏳ Generating PDF…" : "Download PDF"}
           </button>
+          {!locked && (
+            <button
+              type="button"
+              onClick={() => setShowCompanyModal(true)}
+              title="Edit Dealership / Company Name, Phone, and Proposal Details"
+            >
+              🏢 Company &amp; Contact
+            </button>
+          )}
           {!locked && <button onClick={persist}>Save draft</button>}
           <button onClick={() => window.location.href = `/quotations/${quote.id}/revisions`}>More actions</button>
           {quote.status === "Draft" && (
@@ -1566,7 +2095,7 @@ function QuoteWorkspace({
                 alignItems: "center",
                 gap: "5px",
               }}
-              title="Auto-generate OEM procurement list for Varni and Phlipton"
+              title="Auto-generate OEM procurement list"
               onClick={() => {
                 window.location.href = `/?module=Procurement&id=${encodeURIComponent(quote.id)}`;
               }}
@@ -1651,13 +2180,84 @@ function QuoteWorkspace({
             }}
           />
         ) : tab === "Floors, Rooms & Items" ? (
-          <Builder
-            snap={snap}
-            set={change}
-            locked={locked}
-            role={role}
-            openPicker={setPicker}
-          />
+          <>
+            {role === "dealer" && (
+              <div
+                style={{
+                  background: dealerTier === "authorized" ? "#fdf4ff" : "#f0f9ff",
+                  border: `1px solid ${dealerTier === "authorized" ? "#f5d0fe" : "#bae6fd"}`,
+                  borderRadius: "10px",
+                  padding: "14px 18px",
+                  marginBottom: "16px",
+                  display: "flex",
+                  alignItems: "center",
+                  justifyContent: "space-between",
+                  flexWrap: "wrap",
+                  gap: "12px",
+                }}
+              >
+                <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>
+                  <span style={{ fontSize: "20px" }}>{dealerTier === "authorized" ? "🌟" : "🏷️"}</span>
+                  <div>
+                    <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
+                      <b style={{ color: dealerTier === "authorized" ? "#86198f" : "#0369a1", fontSize: "14px" }}>
+                        {dealerTier === "authorized" ? "Authorised Dealer Tier Active" : "Sub Dealer Partner Tier Active"}
+                      </b>
+                      <span
+                        style={{
+                          fontSize: "11px",
+                          fontWeight: 700,
+                          padding: "2px 8px",
+                          borderRadius: "999px",
+                          background: dealerTier === "authorized" ? "#fae8ff" : "#e0f2fe",
+                          color: dealerTier === "authorized" ? "#701a75" : "#0284c7",
+                        }}
+                      >
+                        {dealerTier === "authorized" ? "Authorised Partner Tier (Up to 40%)" : grossValue > 200000 ? "25% Volume Tier (> ₹2L)" : "20% Standard Tier (≤ ₹2L)"}
+                      </span>
+                    </div>
+                    <p style={{ margin: "2px 0 0", fontSize: "12px", color: "#475569" }}>
+                      {dealerTier === "authorized"
+                        ? "Authorised dealers receive exclusive partner discounts up to 40% on eligible NOVIQ product categories."
+                        : grossValue > 200000
+                        ? `🎉 Order value ₹${grossValue.toLocaleString("en-IN")} exceeds ₹2,00,000 — 25% volume purchase discount applied on your Techomie billing!`
+                        : `Current order value: ₹${grossValue.toLocaleString("en-IN")}. Techomie purchase discount is 20%. Add ₹${Math.max(0, 200000 - grossValue).toLocaleString("en-IN")} more to unlock 25% volume purchase discount!`}
+                    </p>
+                  </div>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={applyDealerDiscountsToAll}
+                  style={{
+                    padding: "8px 14px",
+                    borderRadius: "8px",
+                    background: dealerTier === "authorized" ? "#86198f" : "#0284c7",
+                    color: "#fff",
+                    border: 0,
+                    fontWeight: 700,
+                    fontSize: "12px",
+                    cursor: "pointer",
+                    display: "inline-flex",
+                    alignItems: "center",
+                    gap: "6px",
+                  }}
+                >
+                  ⚡ Apply {dealerTier === "authorized" ? "Authorised Tier Discounts" : (grossValue > 200000 ? "25% Volume Discount" : "20% Sub-Dealer Discount")} to Customer Items
+                </button>
+              </div>
+            )}
+            <Builder
+              snap={snap}
+              set={change}
+              locked={locked}
+              role={role}
+              dealerTier={dealerTier}
+              grossValue={grossValue}
+              applyDealerDiscounts={applyDealerDiscountsToAll}
+              openPicker={setPicker}
+            />
+          </>
         ) : tab === "Pricing & Payment" ? (
           <Payment
             snap={snap}
@@ -1671,12 +2271,79 @@ function QuoteWorkspace({
         ) : tab === "Scope, Warranty & Terms" ? (
           <ScopeTerms snap={snap} set={change} locked={locked} />
         ) : tab === "Preview & Send" ? (
-          <QuotePaperPremium
-            quote={quote}
-            snap={snap}
-            totals={totals}
-            branding={branding}
-          />
+          <>
+            <div style={{
+              display: "flex",
+              justifyContent: "space-between",
+              alignItems: "center",
+              background: "#ffffff",
+              border: "1px solid #e2e8f0",
+              borderRadius: "10px",
+              padding: "12px 18px",
+              marginBottom: "16px",
+              boxShadow: "0 1px 3px rgba(0,0,0,0.04)",
+              flexWrap: "wrap",
+              gap: "12px",
+            }}>
+              <div style={{ display: "flex", alignItems: "center", gap: "12px" }}>
+                <div style={{ width: "36px", height: "36px", borderRadius: "8px", background: "#f1f5f9", display: "flex", alignItems: "center", justifyContent: "center", fontSize: "18px" }}>
+                  🏢
+                </div>
+                <div>
+                  <div style={{ display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap" }}>
+                    <b style={{ fontSize: "14px", color: "#0f172a" }}>
+                      Proposal Issued By: {snap.company?.displayName || "Techomie Smart Devices"}
+                    </b>
+                    {snap.company?.phone && (
+                      <span style={{ fontSize: "12px", color: "#475569" }}>
+                        · 📞 {snap.company.phone}
+                      </span>
+                    )}
+                    {snap.company?.email && (
+                      <span style={{ fontSize: "12px", color: "#475569" }}>
+                        · ✉️ {snap.company.email}
+                      </span>
+                    )}
+                    {snap.company?.gstin && (
+                      <span style={{ fontSize: "12px", color: "#475569" }}>
+                        · GSTIN: {snap.company.gstin}
+                      </span>
+                    )}
+                  </div>
+                  <small style={{ color: "#64748b", fontSize: "11px" }}>
+                    Details rendered on cover page, headers, footers, and bank remittance schedule.
+                  </small>
+                </div>
+              </div>
+              {!locked && (
+                <button
+                  type="button"
+                  onClick={() => setShowCompanyModal(true)}
+                  style={{
+                    display: "inline-flex",
+                    alignItems: "center",
+                    gap: "6px",
+                    background: "#0284c7",
+                    color: "#ffffff",
+                    border: "none",
+                    borderRadius: "6px",
+                    padding: "8px 14px",
+                    fontSize: "12px",
+                    fontWeight: 600,
+                    cursor: "pointer",
+                  }}
+                >
+                  ✏️ Edit Company &amp; Contact Details
+                </button>
+              )}
+            </div>
+            <QuotePaperPremium
+              quote={quote}
+              snap={snap}
+              totals={totals}
+              branding={branding}
+            />
+          </>
         ) : tab === "Revisions" ? (
           <Activity rows={activity} revisions={revisions} />
         ) : (
@@ -1774,7 +2441,7 @@ function QuoteWorkspace({
       </main>
       {tab !== "Preview & Send" && tab !== "Revisions" && (
         <aside>
-          <Totals t={totals} role={role} />
+          <Totals t={totals} role={role} dealerTier={dealerTier} />
           <div className="qvalid">
             <span>Validity</span>
             <b>{snap.details?.validUntil}</b>
@@ -1818,6 +2485,8 @@ function QuoteWorkspace({
         <ItemPicker
           target={picker}
           role={role}
+          dealerTier={dealerTier}
+          quoteGrossValue={grossValue}
           taxMode={snap.taxMode || "GST"}
           floors={snap.floors || []}
           onSelectTarget={(t: R) => setPicker(t)}
@@ -1839,17 +2508,76 @@ function QuoteWorkspace({
         />
       )}
       <div className="qmobilebar">
-        {tab === "Floors, Rooms & Items" && !locked && (
-          <button onClick={() => setPicker({ floor: 0, room: 0, floorName: snap?.floors?.[0]?.name || "Floor 1", roomName: snap?.floors?.[0]?.rooms?.[0]?.name || "Room" })}>Add Item</button>
-        )}
-        <button disabled={stepIndex <= 0} onClick={() => moveStep(-1)}>Previous</button>
-        <button disabled={stepIndex < 0 || stepIndex >= 4} onClick={() => moveStep(1)}>Next</button>
-        <button onClick={() => setTab("Preview & Send")}>Preview</button>
-        {!locked && (
-          <button className="primary" onClick={persist}>
-            Save Draft
-          </button>
-        )}
+        <div className="qmobilebar-info">
+          <small>Total (Step {stepIndex + 1}/5)</small>
+          <div style={{ display: "flex", alignItems: "baseline", gap: "6px" }}>
+            <b>{money(totals?.grand || 0)}</b>
+            {role === "dealer" && (
+              <span style={{ fontSize: "11px", color: "#166534", fontWeight: 700 }}>
+                ({totals?.dealerMargin || 0}% margin)
+              </span>
+            )}
+          </div>
+        </div>
+        <div className="qmobilebar-actions">
+          {tab === "Floors, Rooms & Items" && !locked && (
+            <button
+              type="button"
+              className="qmobile-add-btn"
+              onClick={() =>
+                setPicker({
+                  floor: 0,
+                  room: 0,
+                  floorName: snap?.floors?.[0]?.name || "Floor 1",
+                  roomName: snap?.floors?.[0]?.rooms?.[0]?.name || "Room",
+                })
+              }
+            >
+              ＋ Item
+            </button>
+          )}
+          {stepIndex > 0 && (
+            <button
+              type="button"
+              className="qmobile-back-btn"
+              disabled={stepIndex <= 0}
+              onClick={() => moveStep(-1)}
+            >
+              ← Back
+            </button>
+          )}
+          {stepIndex < 4 && (
+            <button
+              type="button"
+              className="qmobile-next-btn"
+              disabled={stepIndex >= 4}
+              onClick={() => moveStep(1)}
+            >
+              Next →
+            </button>
+          )}
+          {stepIndex === 4 && (
+            <button
+              type="button"
+              className="qmobile-pdf-btn"
+              onClick={() => {
+                const btn = document.querySelector(".qexportbtn") as HTMLButtonElement;
+                if (btn) btn.click();
+              }}
+            >
+              📄 PDF
+            </button>
+          )}
+          {!locked && (
+            <button
+              type="button"
+              className="primary qmobile-save-btn"
+              onClick={persist}
+            >
+              Save Draft
+            </button>
+          )}
+        </div>
       </div>
     </div>
   );
@@ -1865,7 +2593,9 @@ function NewQuote({
   setSiteId,
   create,
   creating,
+  createError,
   close,
+  currentUser,
   users,
   salesId,
   setSalesId,
@@ -2040,13 +2770,15 @@ function NewQuote({
             }
           />
         </label>
-        <label>
-          <span>Quotation by</span>
-          <select value={salesId} onChange={(e) => setSalesId(e.target.value)}>
-            <option value="">Current user</option>
-            {(users || []).map((user: R) => <option key={user.id} value={user.id}>{user.name} · {user.role}</option>)}
-          </select>
-        </label>
+        {(!currentUser || currentUser.role !== "dealer") && (users || []).length > 1 && (
+          <label>
+            <span>Quotation by</span>
+            <select value={salesId} onChange={(e) => setSalesId(e.target.value)}>
+              <option value="">Current user</option>
+              {(users || []).map((user: R) => <option key={user.id} value={user.id}>{user.name} · {user.role}</option>)}
+            </select>
+          </label>
+        )}
         <label>
           <span>Valid until</span>
           <input
@@ -2060,6 +2792,11 @@ function NewQuote({
             }
           />
         </label>
+        {createError && (
+          <div className="wide" style={{ background: "#fef2f2", color: "#b91c1c", border: "1px solid #fecaca", borderRadius: "8px", padding: "10px 14px", fontSize: "14px", fontWeight: 500, marginBottom: "8px" }}>
+            ⚠️ {createError}
+          </div>
+        )}
         <div className="wide newquoteactions">
           <button onClick={close}>Cancel</button>
           <button
@@ -2391,10 +3128,201 @@ function Details({
         </label>
       </div>
     </section>
+
+    <section className="qcard" style={{ marginTop: "20px" }}>
+      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", marginBottom: "14px", flexWrap: "wrap", gap: "10px" }}>
+        <div>
+          <h2 style={{ margin: 0, fontSize: "16px", fontWeight: 700, display: "flex", alignItems: "center", gap: "8px" }}>
+            <span>🏢</span> Proposal Company &amp; Dealership Details
+          </h2>
+          <p style={{ margin: "4px 0 0", fontSize: "12px", color: "#64748b" }}>
+            Customize the company name, phone, email, address, and bank info printed on this quotation proposal header, footer, and remittance schedule.
+          </p>
+        </div>
+        {!locked && (
+          <button
+            type="button"
+            className="qcc-add-btn"
+            style={{ fontSize: "11px", padding: "5px 12px", background: "#f1f5f9", color: "#334155", border: "1px solid #cbd5e1" }}
+            onClick={() => set({ ...snap, company: { ...DEFAULT_COMPANY_DETAILS } })}
+            title="Reset this proposal's header & contact details to standard Techomie defaults"
+          >
+            ↺ Reset to Techomie Defaults
+          </button>
+        )}
+      </div>
+
+      <div className="qform">
+        <label className="wide">
+          <span>Company / Dealership display name ★</span>
+          <input
+            disabled={locked}
+            value={snap.company?.displayName ?? "Techomie Smart Devices"}
+            onChange={(e) => set({ ...snap, company: { ...DEFAULT_COMPANY_DETAILS, ...(snap.company || {}), displayName: e.target.value } })}
+            placeholder="e.g. Apex Smart Living / Techomie Partner"
+          />
+        </label>
+        <label>
+          <span>Tagline / Subtitle</span>
+          <input
+            disabled={locked}
+            value={snap.company?.tagline ?? "Smart Homes • Security • Automation • Gate Automation"}
+            onChange={(e) => set({ ...snap, company: { ...DEFAULT_COMPANY_DETAILS, ...(snap.company || {}), tagline: e.target.value } })}
+            placeholder="Smart Homes • Security • Automation"
+          />
+        </label>
+        <label>
+          <span>Phone / Contact number ★</span>
+          <input
+            disabled={locked}
+            value={snap.company?.phone ?? "07598883121"}
+            onChange={(e) => set({ ...snap, company: { ...DEFAULT_COMPANY_DETAILS, ...(snap.company || {}), phone: e.target.value } })}
+            placeholder="e.g. 07598883121 or +91 98765 43210"
+          />
+        </label>
+        <label>
+          <span>WhatsApp number</span>
+          <input
+            disabled={locked}
+            value={snap.company?.whatsapp ?? snap.company?.phone ?? "07598883121"}
+            onChange={(e) => set({ ...snap, company: { ...DEFAULT_COMPANY_DETAILS, ...(snap.company || {}), whatsapp: e.target.value } })}
+            placeholder="WhatsApp number"
+          />
+        </label>
+        <label>
+          <span>Official email address ★</span>
+          <input
+            disabled={locked}
+            type="email"
+            value={snap.company?.email ?? "info.techomie@gmail.com"}
+            onChange={(e) => set({ ...snap, company: { ...DEFAULT_COMPANY_DETAILS, ...(snap.company || {}), email: e.target.value } })}
+            placeholder="info@yourcompany.com"
+          />
+        </label>
+        <label>
+          <span>Website URL</span>
+          <input
+            disabled={locked}
+            value={snap.company?.website ?? "https://www.techomie.com/"}
+            onChange={(e) => set({ ...snap, company: { ...DEFAULT_COMPANY_DETAILS, ...(snap.company || {}), website: e.target.value } })}
+            placeholder="https://www.yourcompany.com"
+          />
+        </label>
+        <label>
+          <span>Company GSTIN</span>
+          <input
+            disabled={locked}
+            value={snap.company?.gstin ?? "33GIMPP4721H1Z2"}
+            onChange={(e) => set({ ...snap, company: { ...DEFAULT_COMPANY_DETAILS, ...(snap.company || {}), gstin: e.target.value.toUpperCase() } })}
+            placeholder="GSTIN number"
+          />
+        </label>
+        <label className="wide">
+          <span>Office / Store address ★</span>
+          <input
+            disabled={locked}
+            value={snap.company?.address ?? "356/2, Church Rd, Sri Murugan Nagar, Phase II, Cheran ma Nagar"}
+            onChange={(e) => set({ ...snap, company: { ...DEFAULT_COMPANY_DETAILS, ...(snap.company || {}), address: e.target.value } })}
+            placeholder="Street address"
+          />
+        </label>
+        <label>
+          <span>City</span>
+          <input
+            disabled={locked}
+            value={snap.company?.city ?? "Coimbatore"}
+            onChange={(e) => set({ ...snap, company: { ...DEFAULT_COMPANY_DETAILS, ...(snap.company || {}), city: e.target.value } })}
+            placeholder="City"
+          />
+        </label>
+        <label>
+          <span>State</span>
+          <input
+            disabled={locked}
+            value={snap.company?.state ?? "Tamil Nadu"}
+            onChange={(e) => set({ ...snap, company: { ...DEFAULT_COMPANY_DETAILS, ...(snap.company || {}), state: e.target.value } })}
+            placeholder="State"
+          />
+        </label>
+        <label>
+          <span>Pincode</span>
+          <input
+            disabled={locked}
+            value={snap.company?.pincode ?? "641048"}
+            onChange={(e) => set({ ...snap, company: { ...DEFAULT_COMPANY_DETAILS, ...(snap.company || {}), pincode: e.target.value } })}
+            placeholder="Pincode"
+          />
+        </label>
+      </div>
+
+      <div style={{ marginTop: "18px", paddingTop: "14px", borderTop: "1px dashed #e2e8f0" }}>
+        <h3 style={{ margin: "0 0 10px 0", fontSize: "14px", fontWeight: 600, color: "#334155" }}>
+          💳 Proposal Bank &amp; Payment Remittance Details
+        </h3>
+        <div className="qform">
+          <label>
+            <span>Beneficiary / Account name</span>
+            <input
+              disabled={locked}
+              value={snap.company?.bankAccountName ?? snap.company?.displayName ?? "Techomie Smart Devices"}
+              onChange={(e) => set({ ...snap, company: { ...DEFAULT_COMPANY_DETAILS, ...(snap.company || {}), bankAccountName: e.target.value } })}
+            />
+          </label>
+          <label>
+            <span>Bank name</span>
+            <input
+              disabled={locked}
+              value={snap.company?.bankName ?? "Bank of India"}
+              onChange={(e) => set({ ...snap, company: { ...DEFAULT_COMPANY_DETAILS, ...(snap.company || {}), bankName: e.target.value } })}
+            />
+          </label>
+          <label>
+            <span>Account number</span>
+            <input
+              disabled={locked}
+              value={snap.company?.bankAccountNumber ?? "824320110000389"}
+              onChange={(e) => set({ ...snap, company: { ...DEFAULT_COMPANY_DETAILS, ...(snap.company || {}), bankAccountNumber: e.target.value } })}
+            />
+          </label>
+          <label>
+            <span>IFSC code</span>
+            <input
+              disabled={locked}
+              value={snap.company?.bankIfsc ?? "BKID0008243"}
+              onChange={(e) => set({ ...snap, company: { ...DEFAULT_COMPANY_DETAILS, ...(snap.company || {}), bankIfsc: e.target.value.toUpperCase() } })}
+            />
+          </label>
+          <label>
+            <span>Branch</span>
+            <input
+              disabled={locked}
+              value={snap.company?.bankBranch ?? "Peelamedu, Coimbatore"}
+              onChange={(e) => set({ ...snap, company: { ...DEFAULT_COMPANY_DETAILS, ...(snap.company || {}), bankBranch: e.target.value } })}
+            />
+          </label>
+          <label>
+            <span>Account type</span>
+            <input
+              disabled={locked}
+              value={snap.company?.accountType ?? "Current Account"}
+              onChange={(e) => set({ ...snap, company: { ...DEFAULT_COMPANY_DETAILS, ...(snap.company || {}), accountType: e.target.value } })}
+            />
+          </label>
+          <label>
+            <span>UPI ID / VPA</span>
+            <input
+              disabled={locked}
+              value={snap.company?.upiId ?? "7598883121@ybl"}
+              onChange={(e) => set({ ...snap, company: { ...DEFAULT_COMPANY_DETAILS, ...(snap.company || {}), upiId: e.target.value } })}
+            />
+          </label>
+        </div>
+      </div>
+    </section>
     </>
   );
 }
-function Builder({ snap, set, locked, openPicker, role }: R) {
+function Builder({ snap, set, locked, openPicker, role, dealerTier = "sub_dealer", grossValue = 0 }: R) {
   const [adding, setAdding] = useState<null | {
       kind: "room" | "floor";
       floor?: number;
@@ -3155,6 +4083,33 @@ function Builder({ snap, set, locked, openPicker, role }: R) {
                           <span className="profit-sub">({line(x).margin}%)</span>
                         </div>
                       )}
+                      {role === "dealer" && (() => {
+                        const l = line(x);
+                        const qty = wholeQty(x.qty) || 1;
+                        const disc = x.dealerDiscount !== undefined
+                          ? Number(x.dealerDiscount)
+                          : getDealerItemDiscount(x, dealerTier, grossValue);
+                        const unitDealerEx = Number(x.price || 0) * (1 - disc / 100);
+                        const lineDealerCostEx = unitDealerEx * qty;
+                        // Selling price is without GST; dealer margin is shown without GST:
+                        const lineTaxable = l.taxable;
+                        const lineProfit = Math.round(lineTaxable - lineDealerCostEx);
+                        const lineMargin = lineTaxable > 0 ? Math.round((lineProfit / lineTaxable) * 100) : 0;
+                        const gstRate = x.taxMode === "Non-GST" ? 0 : Number(x.gst || 18);
+                        const unitDealerWithGst = unitDealerEx * (1 + gstRate / 100);
+                        const lineDealerCostWithGst = unitDealerWithGst * qty;
+                        return (
+                          <div
+                            className={`qitem-num-field qitem-profit-badge ${lineProfit >= 0 ? "pos" : "neg"}`}
+                            style={{ background: "#f0fdf4", borderColor: "#86efac", color: "#166534" }}
+                            title={`Your Purchase from Techomie (Excl. GST):\nRate: ${money(unitDealerEx)} / unit\nTotal Excl. GST: ${money(lineDealerCostEx)}\nYour Margin (Excl. GST): ${money(lineProfit)} (${lineMargin}%)\n\nGST (+${gstRate}%) added at billing:\nPurchase with GST: ${money(lineDealerCostWithGst)}`}
+                          >
+                            <small className="profit-lbl" style={{ color: "#15803d" }}>YOUR MARGIN</small>
+                            <b className="profit-val" style={{ color: "#166534" }}>{money(lineProfit)}</b>
+                            <span className="profit-sub" style={{ color: "#15803d" }}>({lineMargin}%)</span>
+                          </div>
+                        );
+                      })()}
                       {!locked && (
                         <div className="qitemactions">
                           <button disabled={ii === 0} title="Move up" onClick={() => mut((n) => {const a=n.floors[fi].rooms[ri].items;[a[ii-1],a[ii]]=[a[ii],a[ii-1]]})}>↑</button>
@@ -3592,7 +4547,7 @@ function Builder({ snap, set, locked, openPicker, role }: R) {
     </div>
   );
 }
-function ItemPicker({ target, role, taxMode, close, add, floors, onSelectTarget }: R) {
+function ItemPicker({ target, role, taxMode, close, add, floors, onSelectTarget, dealerTier = "sub_dealer", quoteGrossValue = 0 }: R) {
   const [q, setQ] = useState(""),
     [items, setItems] = useState<R[]>([]),
     [loading, setLoading] = useState(false),
@@ -4183,7 +5138,11 @@ function ItemPicker({ target, role, taxMode, close, add, floors, onSelectTarget 
             <label className="wide"><span>Description / specification</span><textarea value={custom.description} onChange={(e) => setCustom({ ...custom, description: e.target.value })} /></label>
             <label><span>Warranty</span><input value={custom.warranty} onChange={(e) => setCustom({ ...custom, warranty: e.target.value })} /></label>
             <label><span>Line note</span><input value={custom.note} onChange={(e) => setCustom({ ...custom, note: e.target.value })} /></label>
-            <button className="primary" disabled={!custom.name.trim()} onClick={() => { addAndContinue({ ...custom, id: crypto.randomUUID(), custom: true, brand: "Custom", sku: "CUSTOM", taxMode }); setCustom({ ...custom, name: "", description: "", note: "" }); }}>Add custom item</button>
+            <button className="primary" disabled={!custom.name.trim()} onClick={() => {
+              const appliedDiscount = custom.discount ? Number(custom.discount) : 0;
+              addAndContinue({ ...custom, discount: appliedDiscount, id: crypto.randomUUID(), custom: true, brand: "Custom", sku: "CUSTOM", taxMode });
+              setCustom({ ...custom, name: "", description: "", note: "", price: 0, discount: 0 });
+            }}>Add custom item</button>
           </div>
         )}
 
@@ -4434,6 +5393,17 @@ function ItemPicker({ target, role, taxMode, close, add, floors, onSelectTarget 
                             Cost {money(currentCost)} · Margin {money(currentPrice - currentCost)}
                           </small>
                         )}
+                        {role === "dealer" && (() => {
+                          const disc = getDealerItemDiscount({ ...m, ...activeVariant, price: currentPrice }, dealerTier, quoteGrossValue + currentPrice * qty);
+                          const buyExGst = currentPrice * (1 - disc / 100);
+                          const margin = Math.round((currentPrice - buyExGst) * 100) / 100;
+                          const marginPct = currentPrice > 0 ? Math.round((margin / currentPrice) * 100) : 0;
+                          return (
+                            <small style={{ color: "#166534", fontWeight: 600 }}>
+                              Buy Ex-GST: {money(buyExGst)} · Margin: {money(margin)} ({marginPct}%)
+                            </small>
+                          );
+                        })()}
                         <span className="skuinfo">{activeVariant.sku}</span>
                       </div>
 
@@ -4551,6 +5521,17 @@ function ItemPicker({ target, role, taxMode, close, add, floors, onSelectTarget 
                           Cost {money(x.purchase_cost)} · Margin {money(x.margin)}
                         </small>
                       )}
+                      {role === "dealer" && (() => {
+                        const disc = getDealerItemDiscount(x, dealerTier, quoteGrossValue + Number(x.selling_price));
+                        const buyExGst = Number(x.selling_price) * (1 - disc / 100);
+                        const margin = Math.round((Number(x.selling_price) - buyExGst) * 100) / 100;
+                        const marginPct = Number(x.selling_price) > 0 ? Math.round((margin / Number(x.selling_price)) * 100) : 0;
+                        return (
+                          <small style={{ color: "#166534", fontWeight: 600 }}>
+                            Buy Ex-GST: {money(buyExGst)} · Margin: {money(margin)} ({marginPct}%)
+                          </small>
+                        );
+                      })()}
                       <button
                         onClick={() =>
                           addAndContinue({
@@ -4638,6 +5619,46 @@ function Payment({ snap, set, total, totals, role, locked, section }: R) {
               <b>{totals?.margin ?? 0}%</b>
             </div>
           </div>
+        </section>
+      )}
+      {section !== "terms" && role === "dealer" && (
+        <section className="qcard qadmin-profit-card" style={{ borderColor: "#86efac", background: "linear-gradient(to bottom right, #f0fdf4, #ffffff)" }}>
+          <div className="qadmin-profit-card-head">
+            <div>
+              <small className="qadmin-badge-label" style={{ color: "#166534" }}>DEALER PURCHASE &amp; PROFIT MARGIN</small>
+              <h2>Your Purchase from Techomie &amp; Margin Summary</h2>
+            </div>
+            <span className="qadmin-badge-pill" style={{ background: "#dcfce7", color: "#15803d", borderColor: "#bbf7d0" }}>
+              🔒 Confirmed Dealer Rate (Excl. GST)
+            </span>
+          </div>
+          <div className="qadmin-metrics-grid">
+            <div className="qmetric-card">
+              <small>Taxable Selling Value</small>
+              <b>{money(totals?.taxable ?? 0)}</b>
+              <span style={{ fontSize: "11px", color: "#64748b" }}>Excl. GST</span>
+            </div>
+            <div className="qmetric-card">
+              <small>Your Purchase (Excl. GST)</small>
+              <b>{money(totals?.dealerCostExGst ?? 0)}</b>
+            </div>
+            <div className="qmetric-card highlight-profit">
+              <small>Your Net Profit (Excl. GST)</small>
+              <b className={(totals?.dealerProfit ?? 0) >= 0 ? "pos" : "neg"}>{money(totals?.dealerProfit ?? 0)}</b>
+            </div>
+            <div className="qmetric-card highlight-margin">
+              <small>Your Net Margin</small>
+              <b>{totals?.dealerMargin ?? 0}%</b>
+            </div>
+            <div className="qmetric-card">
+              <small>Purchase with GST</small>
+              <b>{money(totals?.dealerCostWithGst ?? 0)}</b>
+              <span style={{ fontSize: "11px", color: "#64748b" }}>incl. {money(totals?.dealerGst ?? 0)} GST</span>
+            </div>
+          </div>
+          <p style={{ margin: "14px 0 0", fontSize: "11px", color: "#475569" }}>
+            * Selling price is without GST. GST is added at the end on billing. Dealer profit and margin are calculated on the taxable (ex-GST) value.
+          </p>
         </section>
       )}
       {section !== "terms" && <section className="qcard">
@@ -4893,56 +5914,7 @@ function QuotePaper({ quote, snap, totals }: R) {
     </article>
   );
 }
-function QuotePaperPremium({ quote, snap, totals, branding = {} }: R) {
-  const floors = snap.floors || [],
-    rooms = floors.flatMap((floor: R) => floor.rooms || []),
-    items = rooms.flatMap((room: R) => room.items || []),
-    company = snap.company?.displayName || "Techomie Smart Devices",
-    logo = snap.company?.logo || "/techomie-logo.jpg",
-    validity = snap.details?.validUntil || quote.valid_until,
-    pdfFormat = quotePdfFormat(snap),
-    detailed = pdfFormat !== "compact",
-    templateId =
-      snap.details?.templateId || branding.defaultQuoteTemplate || "luxury",
-    designClass = templateId === "minimal" ? "qproposalclean" : "",
-    templateStyle = {
-      "--doc-primary": branding.primaryColour || "#0aa9e8",
-      "--doc-secondary": branding.secondaryColour || "#071522",
-      "--doc-accent": branding.accentColour || "#c8aa72",
-      fontFamily: branding.pdfFont || "Arial",
-    } as CSSProperties;
-  const customerName = snap.details?.customerName || snap.details?.customer || quote.customer_name;
-  const siteName = snap.details?.siteName || snap.details?.site || quote.site_name;
-  if (templateId === "minimal")
-    return (
-      <QuotePaperMinimal
-        quote={quote}
-        snap={snap}
-        totals={totals}
-        branding={branding}
-      />
-    );
-  const head = (section: string) => (
-    <header className="qpdfhead">
-      <span>
-        <img src={logo} alt="Techomie" />
-        <b>{branding.header || company}</b>
-      </span>
-      <span>
-        <small>{section}</small>
-        <b>
-          {quote.number} / REV {quote.revision || 0}
-        </b>
-      </span>
-    </header>
-  );
-  const foot = (label: string) => (
-    <footer className="qpdffoot">
-      <span>{branding.contactFooter === false ? company : (branding.footer || company)}</span>
-      <span>{label}</span>
-      <span>{quote.number}</span>
-    </footer>
-  );
+
 function inWords(num: number): string {
   const a = ["", "One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight", "Nine", "Ten", "Eleven", "Twelve", "Thirteen", "Fourteen", "Fifteen", "Sixteen", "Seventeen", "Eighteen", "Nineteen"];
   const b = ["", "", "Twenty", "Thirty", "Forty", "Fifty", "Sixty", "Seventy", "Eighty", "Ninety"];
@@ -4972,6 +5944,70 @@ function inWords(num: number): string {
   if (remainder) res += formatSection(remainder);
   return res.trim() + " Rupees Only";
 }
+
+function QuotePaperPremium({ quote, snap, totals, branding = {} }: R) {
+  const floors = snap.floors || [],
+    rooms = floors.flatMap((floor: R) => floor.rooms || []),
+    items = rooms.flatMap((room: R) => room.items || []),
+    company = snap.company?.displayName || snap.company?.legalName || "Techomie Smart Devices",
+    logo = snap.company?.logo || "/techomie-logo.jpg",
+    tagline = snap.company?.tagline || "Smart Homes • Security • Automation • Gate Automation",
+    phone = snap.company?.phone || "07598883121",
+    email = snap.company?.email || "info.techomie@gmail.com",
+    website = snap.company?.website || "https://www.techomie.com/",
+    gstin = snap.company?.gstin || "33GIMPP4721H1Z2",
+    address = [snap.company?.address, snap.company?.city, snap.company?.state, snap.company?.pincode].filter(Boolean).join(", ") || snap.company?.registeredAddress || "356/2, Church Rd, Sri Murugan Nagar, Phase II, Cheran ma Nagar, COIMBATORE 641048",
+    validity = snap.details?.validUntil || quote.valid_until,
+    pdfFormat = quotePdfFormat(snap),
+    detailed = pdfFormat !== "compact",
+    templateId =
+      snap.details?.templateId || branding.defaultQuoteTemplate || "luxury",
+    designClass = templateId === "minimal" ? "qproposalclean" : "",
+    templateStyle = {
+      "--doc-primary": branding.primaryColour || "#0aa9e8",
+      "--doc-secondary": branding.secondaryColour || "#071522",
+      "--doc-accent": branding.accentColour || "#c8aa72",
+      fontFamily: branding.pdfFont || "Arial",
+    } as CSSProperties;
+  const customerName = snap.details?.customerName || snap.details?.customer || quote.customer_name;
+  const siteName = snap.details?.siteName || snap.details?.site || quote.site_name;
+  const customerAddress = snap.details?.installationAddress || [quote.billing_address, quote.site_address, quote.city, quote.state, quote.pincode].filter(Boolean).join(", ");
+  const customerPhone = snap.details?.customerPhone || quote.customer_phone || quote.phone;
+  const customerEmail = snap.details?.customerEmail || quote.customer_email || quote.email;
+  const customerGstin = snap.details?.gstin || quote.gstin;
+  if (templateId === "minimal")
+    return (
+      <QuotePaperMinimal
+        quote={quote}
+        snap={snap}
+        totals={totals}
+        branding={branding}
+      />
+    );
+  const head = (section: string) => (
+    <header className="qpdfhead">
+      <span>
+        <img src={logo} alt={company} />
+        <b>{branding.header || company}</b>
+      </span>
+      <span>
+        <small>{section}</small>
+        <b>
+          {quote.number} / REV {quote.revision || 0}
+        </b>
+      </span>
+    </header>
+  );
+  const foot = (label: string, pageNum?: number, totalCount?: number) => (
+    <footer className="qpdffoot">
+      <span>{branding.contactFooter === false ? company : (branding.footer || company)}</span>
+      <span>{label}</span>
+      <span>
+        {quote.number}
+        {pageNum && totalCount ? `  ·  Page ${pageNum} of ${totalCount}` : ""}
+      </span>
+    </footer>
+  );
 
 function getRoomCapabilities(room: R): string[] {
   const items = room.items || [];
@@ -5672,6 +6708,21 @@ function getDecidedSwitchSeries(snap: R): DecidedSwitchInfo | null {
   const decidedSwitch = getDecidedSwitchSeries(snap);
   const scopeSummary = detectScopeSummary(snap);
 
+  const hasSubsystems = detailed && subsystems.length > 0;
+  const hasAdvantage = detailed;
+  const hasIntro = detailed;
+
+  let pageCounter = 1;
+  const coverPageNum = 1;
+  const featuresPageNum = hasSubsystems ? ++pageCounter : 0;
+  const advantagePageNum = hasAdvantage ? ++pageCounter : 0;
+  const introPageNum = hasIntro ? ++pageCounter : 0;
+
+  const scopePageNums = scopePages.map(() => ++pageCounter);
+  const financePageNum = ++pageCounter;
+  const termsPageNum = ++pageCounter;
+  const totalPages = pageCounter;
+
   return (
     <article
       className={`qpaper qpaperpremium ${designClass} qformat-${pdfFormat} qtemplate-${templateId} ${branding.showStandardImages === false ? "qhideimages" : ""}`}
@@ -5681,10 +6732,10 @@ function getDecidedSwitchSeries(snap: R): DecidedSwitchInfo | null {
       <section className="qcover">
         <div className="qcoverglow" />
         <header>
-          <img src={logo} alt="Techomie" />
+          <img src={logo} alt={company} />
           <span>
             <b>{company}</b>
-            <small>Smart Homes • Security • Automation • Gate Automation</small>
+            <small>{tagline}</small>
           </span>
         </header>
         <div className="qcoverbody">
@@ -5717,9 +6768,34 @@ function getDecidedSwitchSeries(snap: R): DecidedSwitchInfo | null {
           </span>
           <span>
             <small>PREPARED BY</small>
-            <b>{quote.sales_name || snap.company?.displayName || "Techomie Smart Devices"}</b>
+            <b>{quote.sales_name || snap.company?.displayName || company}</b>
           </span>
         </div>
+
+        {/* PROPOSAL PARTIES: ISSUED BY & CLIENT BILLING */}
+        <div className="qcover-parties-grid">
+          <div className="qparty-card">
+            <small>PROPOSAL ISSUED BY</small>
+            <b>{company}</b>
+            <p>{address}</p>
+            <div className="qparty-contacts">
+              {gstin && <span>GSTIN: <strong>{gstin}</strong></span>}
+              {phone && <span>Ph: <strong>{phone}</strong></span>}
+              {email && <span>Email: <strong>{email}</strong></span>}
+            </div>
+          </div>
+          <div className="qparty-card">
+            <small>PREPARED FOR / CLIENT BILLING</small>
+            <b>{customerName}</b>
+            <p>{customerAddress || siteName || "Client Site"}</p>
+            <div className="qparty-contacts">
+              {customerGstin && <span>GSTIN: <strong>{customerGstin}</strong></span>}
+              {customerPhone && <span>Ph: <strong>{customerPhone}</strong></span>}
+              {customerEmail && <span>Email: <strong>{customerEmail}</strong></span>}
+            </div>
+          </div>
+        </div>
+
         <div className="qcoverproposed">
           <small>PROPOSED AUTOMATION SCOPE</small>
           <div className="qcoverscopetags">
@@ -5733,13 +6809,16 @@ function getDecidedSwitchSeries(snap: R): DecidedSwitchInfo | null {
           </div>
         </div>
         <footer>
-          <span>TECHOMIE SMART DEVICES</span>
-          <small>Smart Homes • Security • Automation • Gate Automation</small>
+          <span>{company.toUpperCase()}</span>
+          <small>{tagline}</small>
+          <span style={{ marginLeft: "auto", fontSize: "8px", color: "rgba(255,255,255,0.7)" }}>
+            Page 1 of {totalPages}
+          </span>
         </footer>
       </section>
 
       {/* FEATURES & BENEFITS — WHAT YOU GET */}
-      {subsystems.length > 0 && (
+      {hasSubsystems && (
         <section className="qpaperfeatures">
           {head("FEATURES & BENEFITS — WHAT YOU GET")}
           <div className="qsectiontitle">
@@ -5782,12 +6861,12 @@ function getDecidedSwitchSeries(snap: R): DecidedSwitchInfo | null {
             </span>
           </div>
 
-          {foot("Features & Benefits — What You Get")}
+          {foot("Features & Benefits — What You Get", featuresPageNum, totalPages)}
         </section>
       )}
 
       {/* SYSTEM CAPABILITIES & THE TECHOMIE ADVANTAGE */}
-      {(
+      {hasAdvantage && (
         <section className="qpaperadvantage">
           {head("YOUR TECHOMIE ADVANTAGE")}
           <div className="qsectiontitle">
@@ -5854,12 +6933,12 @@ function getDecidedSwitchSeries(snap: R): DecidedSwitchInfo | null {
             </div>
           </div>
 
-          {foot("Your Techomie Advantage")}
+          {foot("Your Techomie Advantage", advantagePageNum, totalPages)}
         </section>
       )}
 
       {/* PROPOSAL OVERVIEW + SYSTEM SUMMARY */}
-      {detailed && (
+      {hasIntro && (
         <section className="qintro">
           {head("PROPOSAL OVERVIEW")}
           <div className="qintrohero">
@@ -5931,7 +7010,7 @@ function getDecidedSwitchSeries(snap: R): DecidedSwitchInfo | null {
               </div>
             </div>
           )}
-          {foot("Proposal overview")}
+          {foot("Proposal overview", introPageNum, totalPages)}
         </section>
       )}
 
@@ -5999,25 +7078,27 @@ function getDecidedSwitchSeries(snap: R): DecidedSwitchInfo | null {
                   </div>
                   <table className="qboqtable">
                     <colgroup>
-                      <col className="col-sno" style={{ width: "34px" }} />
-                      <col className="col-img" style={{ width: "125px" }} />
+                      <col className="col-sno" style={{ width: "32px" }} />
+                      <col className="col-img" style={{ width: "72px" }} />
                       <col className="col-details" />
-                      <col className="col-qty" style={{ width: "38px" }} />
-                      <col className="col-unit" style={{ width: "40px" }} />
-                      <col className="col-rate" style={{ width: "74px" }} />
-                      <col className="col-disc" style={{ width: "42px" }} />
-                      <col className="col-amt" style={{ width: "84px" }} />
+                      <col className="col-qty" style={{ width: "36px" }} />
+                      <col className="col-unit" style={{ width: "36px" }} />
+                      <col className="col-rate" style={{ width: "66px" }} />
+                      <col className="col-disc" style={{ width: "38px" }} />
+                      <col className="col-discamt" style={{ width: "58px" }} />
+                      <col className="col-amt" style={{ width: "76px" }} />
                     </colgroup>
                     <thead>
                       <tr>
-                        <th className="th-sno" style={{ width: "34px", textAlign: "center" }}>S.NO</th>
-                        <th className="th-img" style={{ width: "125px", textAlign: "center" }}>PHOTO</th>
+                        <th className="th-sno" style={{ width: "32px", textAlign: "center" }}>#</th>
+                        <th className="th-img" style={{ width: "72px", textAlign: "center" }}>PHOTO</th>
                         <th className="th-details" style={{ textAlign: "left" }}>PRODUCT / MODULE &amp; SPECIFICATIONS</th>
-                        <th className="th-qty" style={{ width: "38px", textAlign: "center" }}>QTY</th>
-                        <th className="th-unit" style={{ width: "40px", textAlign: "center" }}>UNIT</th>
-                        <th className="th-rate" style={{ width: "74px", textAlign: "right" }}>RATE</th>
-                        <th className="th-disc" style={{ width: "42px", textAlign: "center" }}>DISC.</th>
-                        <th className="th-amt" style={{ width: "84px", textAlign: "right" }}>AMOUNT</th>
+                        <th className="th-qty" style={{ width: "36px", textAlign: "center" }}>QTY</th>
+                        <th className="th-unit" style={{ width: "36px", textAlign: "center" }}>UNIT</th>
+                        <th className="th-rate" style={{ width: "66px", textAlign: "right" }}>RATE</th>
+                        <th className="th-disc" style={{ width: "38px", textAlign: "center" }}>DISC %</th>
+                        <th className="th-discamt" style={{ width: "58px", textAlign: "right" }}>DISC ₹</th>
+                        <th className="th-amt" style={{ width: "76px", textAlign: "right" }}>AMOUNT</th>
                       </tr>
                     </thead>
                     <tbody>
@@ -6028,6 +7109,10 @@ function getDecidedSwitchSeries(snap: R): DecidedSwitchInfo | null {
                           (item.description.trim() === item.name.trim() ||
                             item.name.toLowerCase().includes(item.description.trim().toLowerCase()) ||
                             item.description.toLowerCase().includes(item.name.trim().toLowerCase()));
+                        const itemQty = Number(item.qty || 1);
+                        const itemPrice = Number(item.price || 0);
+                        const discPercent = Number(item.discount || 0);
+                        const discAmt = discPercent > 0 ? Math.round(itemPrice * itemQty * (discPercent / 100)) : 0;
                         return (
                           <tr key={index} className="qboqrow">
                             <td className="td-sno">{sno}</td>
@@ -6048,6 +7133,7 @@ function getDecidedSwitchSeries(snap: R): DecidedSwitchInfo | null {
                                 <small>{item.description}</small>
                               )}
                               <div className="qitem-pills">
+                                <span className="item-pill-badge noviq-badge"><span className="qpilltext">NOVIQ</span></span>
                                 {item.series && <span className="item-pill-badge series"><span className="qpilltext">{item.series}</span></span>}
                                 {item.technology && <span className="item-pill-badge tech"><span className="qpilltext">{item.technology}</span></span>}
                                 {item.material && <span className="item-pill-badge mat"><span className="qpilltext">{item.material}</span></span>}
@@ -6066,9 +7152,12 @@ function getDecidedSwitchSeries(snap: R): DecidedSwitchInfo | null {
                             </td>
                             <td className="td-qty">{wholeQty(item.qty)}</td>
                             <td className="td-unit">{item.unit || "Nos"}</td>
-                            <td className="td-rate">{money(item.price)}</td>
+                            <td className="td-rate">{money(itemPrice)}</td>
                             <td className="td-disc">
-                              {Number(item.discount || 0) > 0 ? `${item.discount}%` : "—"}
+                              {discPercent > 0 ? `${discPercent}%` : "—"}
+                            </td>
+                            <td className="td-discamt">
+                              {discAmt > 0 ? money(discAmt) : "—"}
                             </td>
                             <td className="td-amt">{money(line(item).total)}</td>
                           </tr>
@@ -6082,6 +7171,8 @@ function getDecidedSwitchSeries(snap: R): DecidedSwitchInfo | null {
 
             {foot(
               `${scope.floor.name} scope${scope.pageCount > 1 ? ` · Page ${scope.pageIndex + 1}/${scope.pageCount}` : ""}`,
+              scopePageNums[pIdx],
+              totalPages,
             )}
           </section>
         );
@@ -6096,189 +7187,195 @@ function getDecidedSwitchSeries(snap: R): DecidedSwitchInfo | null {
           <span>All values in INR · Standard Commercial Proposal</span>
         </div>
 
-        <div className="qfloortablebox">
-          <table className="qfloortable">
-            <colgroup>
-              <col style={{ width: "auto" }} />
-              <col style={{ width: "90px" }} />
-              <col style={{ width: "110px" }} />
-            </colgroup>
-            <thead>
-              <tr>
-                <th style={{ textAlign: "left" }}>Area / Scope Description</th>
-                <th style={{ width: "90px", textAlign: "center" }}>Rooms</th>
-                <th style={{ width: "110px", textAlign: "center" }}>Configured Items</th>
-              </tr>
-            </thead>
-            <tbody>
-              {floors.map((f: R, fIdx: number) => {
-                const fItemCount = (f.rooms || []).reduce(
-                  (acc: number, r: R) => acc + (r.items || []).length,
-                  0,
-                );
-                return (
-                  <tr key={fIdx}>
+        <div className="qfinance-grid-layout">
+          {/* LEFT COLUMN: AREA SCOPE + PAYMENT MILESTONES + COMMERCIAL TERMS */}
+          <div className="qfinance-col">
+            <div className="qfloortablebox">
+              <table className="qfloortable">
+                <colgroup>
+                  <col style={{ width: "auto" }} />
+                  <col style={{ width: "55px" }} />
+                  <col style={{ width: "65px" }} />
+                </colgroup>
+                <thead>
+                  <tr>
+                    <th style={{ textAlign: "left" }}>Area / Scope Description</th>
+                    <th style={{ width: "55px", textAlign: "center" }}>Rooms</th>
+                    <th style={{ width: "65px", textAlign: "center" }}>Items</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {floors.map((f: R, fIdx: number) => {
+                    const fItemCount = (f.rooms || []).reduce(
+                      (acc: number, r: R) => acc + (r.items || []).length,
+                      0,
+                    );
+                    return (
+                      <tr key={fIdx}>
+                        <td>
+                          <b>{f.name}</b>
+                          <small>
+                            {(f.rooms || []).map((r: R) => r.name).join(", ")}
+                          </small>
+                        </td>
+                        <td style={{ textAlign: "center" }}>{(f.rooms || []).length}</td>
+                        <td style={{ textAlign: "center" }}>{fItemCount}</td>
+                      </tr>
+                    );
+                  })}
+                  {snap.projectItems && snap.projectItems.length > 0 && (
+                    <tr>
+                      <td>
+                        <b>Project-Level Items &amp; Gate Automation</b>
+                        <small>Shared controllers, gateways, and outdoor items</small>
+                      </td>
+                      <td style={{ textAlign: "center" }}>—</td>
+                      <td style={{ textAlign: "center" }}>{snap.projectItems.length}</td>
+                    </tr>
+                  )}
+                </tbody>
+              </table>
+            </div>
+
+            {/* PAYMENT MILESTONES */}
+            <div className="qmilestones-block">
+              <div className="qsubheading">
+                <small>PAYMENT SCHEDULE</small>
+                <h4>Payment Milestones</h4>
+              </div>
+              <div className="qmilestones">
+                {(snap.paymentPlan && snap.paymentPlan.length
+                  ? snap.paymentPlan
+                  : [
+                      { name: "Advance", percent: 50, condition: "Order confirmation & procurement" },
+                      { name: "Installation Commencement", percent: 20, condition: "At commencement of installation" },
+                      { name: "Handover", percent: 20, condition: "On commissioning & client handover" },
+                      { name: "Retention", percent: 10, condition: "After 1 month from handover" },
+                    ]
+                ).map((m: R, index: number) => (
+                  <article key={m.name || index}>
+                    <i>{String(index + 1).padStart(2, "0")}</i>
+                    <span>
+                      <small>{m.percent}% MILESTONE</small>
+                      <b>{m.name}</b>
+                      {m.condition ? <em>{m.condition}</em> : null}
+                    </span>
+                    <strong>
+                      {money((totals.grand * Number(m.percent || 0)) / 100)}
+                    </strong>
+                  </article>
+                ))}
+              </div>
+            </div>
+
+            {/* COMMERCIAL TERMS (CONCISE) */}
+            <div className="qcommercialtermsbox">
+              <small>COMMERCIAL TERMS</small>
+              <p>
+                {snap.terms ||
+                  "1. Quotation validity is 30 calendar days from issue. 2. Payment follows the agreed milestone schedule. 3. GST 18% is billed in compliance with Indian tax laws. 4. Standard delivery lead time is 2 to 3 weeks upon confirmed advance."}
+              </p>
+            </div>
+          </div>
+
+          {/* RIGHT COLUMN: PROJECT SUMMARY TABLE + INSTALLATION SCOPE + TIMELINE */}
+          <div className="qfinance-col">
+            <div className="qprojectsummarytablebox">
+              <table className="qprojectsummarytable">
+                <thead>
+                  <tr>
+                    <th style={{ textAlign: "left" }}>Description</th>
+                    <th style={{ textAlign: "right", width: "115px" }}>Amount</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr>
                     <td>
-                      <b>{f.name}</b>
-                      <small>
-                        {(f.rooms || []).map((r: R) => r.name).join(", ")}
-                      </small>
+                      <b>Products &amp; Hardware Supply</b>
+                      <small>NOVIQ smart touch panels, controllers and sensors</small>
                     </td>
-                    <td style={{ textAlign: "center" }}>{(f.rooms || []).length}</td>
-                    <td style={{ textAlign: "center" }}>{fItemCount}</td>
-                  </tr>
-                );
-              })}
-              {snap.projectItems && snap.projectItems.length > 0 && (
-                <tr>
-                  <td>
-                    <b>Project-Level Items &amp; Gate Automation</b>
-                    <small>Shared controllers, gateways, and outdoor items</small>
-                  </td>
-                  <td style={{ textAlign: "center" }}>—</td>
-                  <td style={{ textAlign: "center" }}>{snap.projectItems.length}</td>
-                </tr>
-              )}
-            </tbody>
-          </table>
-        </div>
-
-        {/* PROJECT SUMMARY TABLE */}
-        <div className="qprojectsummarytablebox">
-          <table className="qprojectsummarytable">
-            <thead>
-              <tr>
-                <th style={{ textAlign: "left" }}>Description</th>
-                <th style={{ textAlign: "right", width: "130px" }}>Amount</th>
-              </tr>
-            </thead>
-            <tbody>
-              <tr>
-                <td>
-                  <b>Products &amp; Hardware Supply</b>
-                  <small>Smart modular touch panels, controllers, sensors and accessories</small>
-                </td>
-                <td style={{ textAlign: "right" }}>{money(totals.subtotal)}</td>
-              </tr>
-              <tr>
-                <td>
-                  <b>Installation &amp; Commissioning</b>
-                  <small>Mounting, backbox termination, mesh pairing, testing and handover</small>
-                </td>
-                <td style={{ textAlign: "right" }}>
-                  {snap.details?.installationFee ? money(Number(snap.details.installationFee)) : "Included in Package"}
-                </td>
-              </tr>
-              <tr>
-                <td>
-                  <b>Configuration &amp; Programming</b>
-                  <small>App configuration, voice assistants (Alexa/Google), smart scene routines</small>
-                </td>
-                <td style={{ textAlign: "right" }}>Included</td>
-              </tr>
-              {totals.discount > 0 && (
-                <tr className="qdiscountrow">
-                  <td>
-                    <b>Special Project Discount</b>
-                  </td>
-                  <td style={{ textAlign: "right" }}>- {money(totals.discount)}</td>
-                </tr>
-              )}
-              <tr className="qsubtotalrow">
-                <td>
-                  <b>Subtotal (Net Taxable Value)</b>
-                </td>
-                <td style={{ textAlign: "right" }}><b>{money(totals.taxable)}</b></td>
-              </tr>
-              {snap.taxMode !== "Non-GST" && (
-                <>
-                  <tr>
-                    <td>CGST (9%)</td>
-                    <td style={{ textAlign: "right" }}>{money(totals.tax / 2)}</td>
+                    <td style={{ textAlign: "right" }}>{money(totals.subtotal)}</td>
                   </tr>
                   <tr>
-                    <td>SGST (9%)</td>
-                    <td style={{ textAlign: "right" }}>{money(totals.tax / 2)}</td>
+                    <td>
+                      <b>Installation &amp; Commissioning</b>
+                      <small>Mounting, backbox termination, mesh pairing &amp; testing</small>
+                    </td>
+                    <td style={{ textAlign: "right" }}>
+                      {snap.details?.installationFee ? money(Number(snap.details.installationFee)) : "Included in Package"}
+                    </td>
                   </tr>
-                </>
-              )}
-              <tr className="qgrandtotalrow">
-                <td>
-                  <strong>Grand Total ({snap.taxMode === "Non-GST" ? "Non-GST Commercial Total" : "Inclusive of 18% GST"})</strong>
-                  <small>AMOUNT IN WORDS: {inWords(totals.grand)}</small>
-                </td>
-                <td style={{ textAlign: "right" }}>
-                  <strong>{money(totals.grand)}</strong>
-                </td>
-              </tr>
-            </tbody>
-          </table>
-        </div>
+                  <tr>
+                    <td>
+                      <b>Configuration &amp; Programming</b>
+                      <small>App configuration, voice assistants, smart routines</small>
+                    </td>
+                    <td style={{ textAlign: "right" }}>Included</td>
+                  </tr>
+                  {totals.discount > 0 && (
+                    <tr className="qdiscountrow">
+                      <td>
+                        <b>Special Project Discount</b>
+                      </td>
+                      <td style={{ textAlign: "right" }}>- {money(totals.discount)}</td>
+                    </tr>
+                  )}
+                  <tr className="qsubtotalrow">
+                    <td>
+                      <b>Subtotal (Net Taxable Value)</b>
+                    </td>
+                    <td style={{ textAlign: "right" }}><b>{money(totals.taxable)}</b></td>
+                  </tr>
+                  {snap.taxMode !== "Non-GST" && (
+                    <>
+                      <tr>
+                        <td>CGST (9%)</td>
+                        <td style={{ textAlign: "right" }}>{money(totals.tax / 2)}</td>
+                      </tr>
+                      <tr>
+                        <td>SGST (9%)</td>
+                        <td style={{ textAlign: "right" }}>{money(totals.tax / 2)}</td>
+                      </tr>
+                    </>
+                  )}
+                  <tr className="qgrandtotalrow">
+                    <td>
+                      <strong>Grand Total ({snap.taxMode === "Non-GST" ? "Non-GST Commercial Total" : "Inclusive of 18% GST"})</strong>
+                      <small>AMOUNT IN WORDS: {inWords(totals.grand)}</small>
+                    </td>
+                    <td style={{ textAlign: "right" }}>
+                      <strong>{money(totals.grand)}</strong>
+                    </td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
 
-        {/* INSTALLATION CHARGES & SCOPE NOTE */}
-        <div className="qinstallationchargesbox">
-          <div className="qinstallicon">🔧</div>
-          <div>
-            <b>Installation &amp; Commissioning Scope</b>
-            <p>
-              Installation includes mounting, wiring assistance, device configuration, system commissioning, testing and basic user handover.
-              Specialized services such as gate automation motor brackets or carpenter wooden mortise alignment are coordinated with site trades.
-            </p>
+            {/* INSTALLATION CHARGES & SCOPE NOTE */}
+            <div className="qinstallationchargesbox">
+              <div className="qinstallicon">🔧</div>
+              <div>
+                <b>Installation &amp; Commissioning Scope</b>
+                <p>
+                  Installation includes mounting, wiring assistance, device configuration, system commissioning, testing and basic user handover.
+                </p>
+              </div>
+            </div>
+
+            {/* PROJECT TIMELINE */}
+            <div className="qprojecttimelinebox">
+              <span className="qtimelineicon">⏱️</span>
+              <div>
+                <b>Project Timeline</b>
+                <p>
+                  Estimated Duration: <b>3–5 working days</b> (subject to site electrical readiness).
+                </p>
+              </div>
+            </div>
           </div>
         </div>
 
-        {/* PAYMENT MILESTONES */}
-        <div className="qmilestones-block">
-          <div className="qsubheading">
-            <small>PAYMENT SCHEDULE</small>
-            <h4>Payment Milestones</h4>
-          </div>
-          <div className="qmilestones">
-            {(snap.paymentPlan && snap.paymentPlan.length
-              ? snap.paymentPlan
-              : [
-                  { name: "Advance", percent: 50, condition: "Order confirmation & procurement" },
-                  { name: "Installation Commencement", percent: 20, condition: "At commencement of installation" },
-                  { name: "Handover", percent: 20, condition: "On commissioning & client handover" },
-                  { name: "Retention", percent: 10, condition: "After 1 month from handover" },
-                ]
-            ).map((m: R, index: number) => (
-              <article key={m.name || index}>
-                <i>{String(index + 1).padStart(2, "0")}</i>
-                <span>
-                  <small>{m.percent}% MILESTONE</small>
-                  <b>{m.name}</b>
-                  {m.condition ? <em>{m.condition}</em> : null}
-                </span>
-                <strong>
-                  {money((totals.grand * Number(m.percent || 0)) / 100)}
-                </strong>
-              </article>
-            ))}
-          </div>
-        </div>
-
-        {/* PROJECT TIMELINE */}
-        <div className="qprojecttimelinebox">
-          <span className="qtimelineicon">⏱️</span>
-          <div>
-            <b>Project Timeline</b>
-            <p>
-              Estimated Installation Duration: <b>3–5 working days</b>{" "}(subject to site readiness and availability of required electrical/network infrastructure).
-            </p>
-          </div>
-        </div>
-
-        {/* COMMERCIAL TERMS (CONCISE) */}
-        <div className="qcommercialtermsbox">
-          <small>COMMERCIAL TERMS</small>
-          <p>
-            {snap.terms ||
-              "1. Quotation validity is 30 calendar days from issue. 2. Payment follows the agreed milestone schedule. 3. GST 18% is billed in compliance with Indian tax laws. 4. Standard delivery lead time is 2 to 3 weeks upon confirmed advance."}
-          </p>
-        </div>
-
-        {foot("Commercial & Payment Terms")}
+        {foot("Commercial & Payment Terms", financePageNum, totalPages)}
       </section>
 
       {/* EXECUTION STANDARDS, WARRANTY & SIGN-OFF PAGE */}
@@ -6371,13 +7468,13 @@ function getDecidedSwitchSeries(snap: R): DecidedSwitchInfo | null {
         {/* Bank Details */}
         <div className="qbankcard">
           <div className="qbankhead">
-            <b>TECHOMIE OFFICIAL BANK ACCOUNT</b>
+            <b>{(snap.company?.displayName || company).toUpperCase()} OFFICIAL BANK ACCOUNT</b>
             <span>For RTGS / NEFT / IMPS / Net Banking Remittances</span>
           </div>
           <div className="qbankgrid">
             <div>
               <small>ACCOUNT NAME</small>
-              <b>{snap.company?.bankAccountName || snap.company?.displayName || "Techomie Smart Devices"}</b>
+              <b>{snap.company?.bankAccountName || snap.company?.displayName || company}</b>
             </div>
             <div>
               <small>BANK NAME</small>
@@ -6409,9 +7506,9 @@ function getDecidedSwitchSeries(snap: R): DecidedSwitchInfo | null {
         {/* Acceptance & Signatures */}
         <div className="qacceptanceblock">
           <div className="qsignbox">
-            <div className="qsigntitle">FOR TECHOMIE SMART DEVICES</div>
+            <div className="qsigntitle">FOR {company.toUpperCase()}</div>
             <p className="qacceptancetext">
-              Issued on behalf of Techomie Smart Devices for execution upon order confirmation and milestone schedule.
+              Issued on behalf of {company} for execution upon order confirmation and milestone schedule.
             </p>
             <div className="qsignspace">
               {branding.signature && (
@@ -6420,7 +7517,7 @@ function getDecidedSwitchSeries(snap: R): DecidedSwitchInfo | null {
             </div>
             <div className="qsignline">
               <b>Authorised Signatory</b>
-              <span>Techomie Smart Devices</span>
+              <span>{company}</span>
             </div>
           </div>
 
@@ -6438,20 +7535,25 @@ function getDecidedSwitchSeries(snap: R): DecidedSwitchInfo | null {
         </div>
 
         <div className="qclosingbanner">
-          <small>THANK YOU FOR CHOOSING TECHOMIE</small>
+          <small>THANK YOU FOR CHOOSING {company.toUpperCase()}</small>
           <h2>Let&apos;s make your space smarter.</h2>
-          <p>Smart Home Automation · Digital Security · Gate Automation · Motorized Shades</p>
+          <p>{tagline}</p>
         </div>
 
         <div className="qpreparedbyfoot">
           <span>
-            <b>Techomie Smart Devices</b> · 356/2, Church Rd, Sri Murugan Nagar, Phase II, Cheran ma Nagar, COIMBATORE 641048<br />
-            <b>GSTIN:</b> 33GIMPP4721H1Z2 · <b>Ph:</b> 07598883121 · <b>Email:</b> info.techomie@gmail.com · <b>Web:</b> https://www.techomie.com/
+            <b>{company}</b>{address ? ` · ${address}` : ""}<br />
+            {[
+              gstin ? `GSTIN: ${gstin}` : null,
+              phone ? `Ph: ${phone}` : null,
+              email ? `Email: ${email}` : null,
+              website ? `Web: ${website}` : null,
+            ].filter(Boolean).join(" · ")}
           </span>
-          <span><b>Consultant:</b> {snap.details?.quotationByName || quote.sales_name || quote.created_name || "Techomie Sales Team"}</span>
+          <span><b>Consultant:</b> {snap.details?.quotationByName || quote.sales_name || quote.created_name || "Sales Team"}</span>
         </div>
 
-        {foot("Acceptance & Sign-off")}
+        {foot("Acceptance & Sign-off", termsPageNum, totalPages)}
       </section>
     </article>
   );
@@ -6459,76 +7561,233 @@ function getDecidedSwitchSeries(snap: R): DecidedSwitchInfo | null {
 
 function QuotePaperMinimal({ quote, snap, totals, branding = {} }: R) {
   const company = snap.company || {},
-    companyName = company.displayName || "Techomie Smart Devices",
+    companyName = company.displayName || company.legalName || "Techomie Smart Devices",
     logo = company.logo || "/techomie-logo.jpg",
     customerName = snap.details?.customerName || snap.details?.customer || quote.customer_name,
     siteName = snap.details?.siteName || snap.details?.site || quote.site_name,
     address = [company.address, company.city, company.state, company.pincode]
       .filter(Boolean)
-      .join(", "),
+      .join(", ") || company.registeredAddress || "356/2, Church Rd, Sri Murugan Nagar, Phase II, Cheran ma Nagar, COIMBATORE 641048",
     customerAddress = snap.details?.installationAddress || [quote.billing_address, quote.site_address, quote.city, quote.state, quote.pincode].filter(Boolean).join(", "),
+    customerPhone = snap.details?.customerPhone || quote.customer_phone || quote.phone,
+    customerEmail = snap.details?.customerEmail || quote.customer_email || quote.email,
+    customerGstin = snap.details?.gstin || quote.gstin,
     items = (snap.floors || []).flatMap((floor: R) =>
       (floor.rooms || []).flatMap((room: R) =>
         (room.items || []).map((item: R) => ({ ...item, floorName: floor.name, roomName: room.name })),
       ),
-    ),
-    chunks: R[][] = [];
-  for (let index = 0; index < items.length; index += 6)
-    chunks.push(items.slice(index, index + 6));
-  if (!chunks.length) chunks.push([]);
-  const compactSinglePage = items.length <= 5;
+    );
+
+  const pages: { items: R[]; showSummary: boolean; startSno: number }[] = [];
+  if (items.length <= 6) {
+    pages.push({ items, showSummary: true, startSno: 1 });
+  } else {
+    let curIdx = 0;
+    while (curIdx < items.length) {
+      const remaining = items.length - curIdx;
+      if (remaining <= 4) {
+        pages.push({
+          items: items.slice(curIdx),
+          showSummary: true,
+          startSno: curIdx + 1,
+        });
+        curIdx = items.length;
+      } else {
+        const take = Math.min(8, remaining);
+        pages.push({
+          items: items.slice(curIdx, curIdx + take),
+          showSummary: false,
+          startSno: curIdx + 1,
+        });
+        curIdx += take;
+        if (curIdx >= items.length) {
+          pages.push({
+            items: [],
+            showSummary: true,
+            startSno: items.length + 1,
+          });
+        }
+      }
+    }
+  }
+
   const header = (continued = false) => (
     <>
       <header className="qminimalhead">
-        <span><img src={logo} alt="Techomie" /><b>{companyName}</b></span>
-        <div><small>{continued ? "QUOTATION - CONTINUED" : "QUOTATION"}</small><strong>{quote.number}</strong><em>Rev {quote.revision || 0}</em></div>
+        <span>
+          <img src={logo} alt={companyName} />
+          <b>{companyName}</b>
+        </span>
+        <div>
+          <small>{continued ? "QUOTATION — CONTINUED" : "COMMERCIAL QUOTATION"}</small>
+          <strong>{quote.number}</strong>
+          <em>REV {quote.revision || 0}</em>
+        </div>
       </header>
-      {!continued && <>
-        <div className="qminimalcompany">
-          <p>{address || company.registeredAddress || "356/2, Church Rd, Sri Murugan Nagar, Phase II, Cheran ma Nagar, COIMBATORE Tamil Nadu 641048, India"}</p>
-          <p>{[`GSTIN ${company.gstin || "33GIMPP4721H1Z2"}`, company.phone || "07598883121", company.email || "info.techomie@gmail.com", company.website || "https://www.techomie.com/"].filter(Boolean).join(" | ")}</p>
-        </div>
-        <div className="qminimalmeta">
-          <span><small>Quote date</small><b>{snap.details?.quoteDate || quote.quote_date}</b></span>
-          <span><small>Valid until</small><b>{snap.details?.validUntil || quote.valid_until}</b></span>
-          <span><small>Place of supply</small><b>{snap.placeOfSupply || quote.state || "Tamil Nadu"}</b></span>
-        </div>
-        <div className="qminimalbill">
-          <small>BILL TO</small><b>{customerName}</b><span>{customerAddress || siteName}</span>
-          {(snap.details?.gstin || quote.gstin) && <em>GSTIN {snap.details?.gstin || quote.gstin}</em>}
-        </div>
-      </>}
+      {!continued && (
+        <>
+          <div className="qcover-parties-grid" style={{ marginTop: "3mm", marginBottom: "3mm" }}>
+            <div className="qparty-card" style={{ background: "#f8fafc", border: "1px solid #cbd5e1", color: "#0f172a" }}>
+              <small style={{ color: "#0284c7" }}>PROPOSAL ISSUED BY</small>
+              <b style={{ color: "#0f172a" }}>{companyName}</b>
+              <p style={{ color: "#475569" }}>{address}</p>
+              <div className="qparty-contacts" style={{ color: "#64748b" }}>
+                {company.gstin && <span>GSTIN: <strong style={{ color: "#0f172a" }}>{company.gstin}</strong></span>}
+                {company.phone && <span>Ph: <strong style={{ color: "#0f172a" }}>{company.phone}</strong></span>}
+                {company.email && <span>Email: <strong style={{ color: "#0f172a" }}>{company.email}</strong></span>}
+              </div>
+            </div>
+            <div className="qparty-card" style={{ background: "#f8fafc", border: "1px solid #cbd5e1", color: "#0f172a" }}>
+              <small style={{ color: "#0284c7" }}>PREPARED FOR / CLIENT BILLING</small>
+              <b style={{ color: "#0f172a" }}>{customerName}</b>
+              <p style={{ color: "#475569" }}>{customerAddress || siteName || "Client Site"}</p>
+              <div className="qparty-contacts" style={{ color: "#64748b" }}>
+                {customerGstin && <span>GSTIN: <strong style={{ color: "#0f172a" }}>{customerGstin}</strong></span>}
+                {customerPhone && <span>Ph: <strong style={{ color: "#0f172a" }}>{customerPhone}</strong></span>}
+                {customerEmail && <span>Email: <strong style={{ color: "#0f172a" }}>{customerEmail}</strong></span>}
+              </div>
+            </div>
+          </div>
+          <div className="qminimalmeta">
+            <span><small>QUOTE DATE</small><b>{snap.details?.quoteDate || quote.quote_date || new Date().toLocaleDateString("en-IN")}</b></span>
+            <span><small>VALID UNTIL</small><b>{snap.details?.validUntil || quote.valid_until || "30 Calendar Days"}</b></span>
+            <span><small>PLACE OF SUPPLY</small><b>{snap.placeOfSupply || quote.state || "Tamil Nadu"}</b></span>
+            <span><small>PROJECT NAME</small><b>{siteName}</b></span>
+          </div>
+        </>
+      )}
     </>
   );
-  const table = (rows: R[]) => (
-    <div className="qminimaltable">
-      <div className="qminimalrow qminimalcolumns"><span>#</span><span>Item & description</span><span>Qty</span><span>Rate</span><span>Disc.</span><span>Tax</span><span>Amount</span></div>
-      {rows.map((item: R, index: number) => (
-        <div className="qminimalrow" key={`${item.id || item.variantId || item.sku}-${index}`}>
-          <span>{index + 1}</span>
-          <span><b>{item.name}</b><small>{[item.floorName, item.roomName, item.sku, item.variantSummary].filter(Boolean).join(" | ")}</small></span>
-          <span>{wholeQty(item.qty)} {item.unit}</span><span>{money(item.price)}</span><span>{Number(item.discount || 0)}%</span><span>{item.taxMode === "Non-GST" ? "-" : `${Number(item.gst || 18)}%`}</span><strong>{money(line(item).total)}</strong>
-        </div>
-      ))}
-    </div>
-  );
+
+  const table = (rows: R[], startSno: number = 1) => {
+    if (!rows.length) return null;
+    return (
+      <table className="qminimalboqtable">
+        <colgroup>
+          <col style={{ width: "32px" }} />
+          <col style={{ width: "auto" }} />
+          <col style={{ width: "55px" }} />
+          <col style={{ width: "36px" }} />
+          <col style={{ width: "36px" }} />
+          <col style={{ width: "68px" }} />
+          <col style={{ width: "40px" }} />
+          <col style={{ width: "58px" }} />
+          <col style={{ width: "75px" }} />
+        </colgroup>
+        <thead>
+          <tr>
+            <th style={{ width: "32px", textAlign: "center" }}>#</th>
+            <th style={{ textAlign: "left" }}>ITEM &amp; SPECIFICATIONS</th>
+            <th style={{ width: "55px", textAlign: "center" }}>BRAND</th>
+            <th style={{ width: "36px", textAlign: "center" }}>QTY</th>
+            <th style={{ width: "36px", textAlign: "center" }}>UNIT</th>
+            <th style={{ width: "68px", textAlign: "right" }}>RATE</th>
+            <th style={{ width: "40px", textAlign: "center" }}>DISC %</th>
+            <th style={{ width: "58px", textAlign: "right" }}>DISC ₹</th>
+            <th style={{ width: "75px", textAlign: "right" }}>AMOUNT</th>
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map((item: R, index: number) => {
+            const itemQty = Number(item.qty || 1);
+            const itemPrice = Number(item.price || 0);
+            const discPercent = Number(item.discount || 0);
+            const discAmt = discPercent > 0 ? Math.round(itemPrice * itemQty * (discPercent / 100)) : 0;
+            return (
+              <tr key={`${item.id || item.variantId || item.sku}-${index}`}>
+                <td style={{ textAlign: "center", color: "#64748b" }}>{startSno + index}</td>
+                <td>
+                  <b style={{ display: "block", color: "#0f172a", fontSize: "9.5px" }}>{item.name}</b>
+                  <small style={{ color: "#64748b", fontSize: "8px", display: "block", marginTop: "1px" }}>
+                    {[item.floorName, item.roomName, item.sku, item.variantSummary].filter(Boolean).join(" · ")}
+                  </small>
+                </td>
+                <td style={{ textAlign: "center" }}>
+                  <span className="item-pill-badge noviq-badge" style={{ fontSize: "7.5px", padding: "1px 4px" }}>
+                    NOVIQ
+                  </span>
+                </td>
+                <td style={{ textAlign: "center", fontWeight: 600 }}>{wholeQty(item.qty)}</td>
+                <td style={{ textAlign: "center", color: "#64748b" }}>{item.unit || "Nos"}</td>
+                <td style={{ textAlign: "right", fontVariantNumeric: "tabular-nums" }}>{money(itemPrice)}</td>
+                <td style={{ textAlign: "center", color: "#64748b" }}>{discPercent > 0 ? `${discPercent}%` : "—"}</td>
+                <td style={{ textAlign: "right", color: "#64748b", fontVariantNumeric: "tabular-nums" }}>
+                  {discAmt > 0 ? money(discAmt) : "—"}
+                </td>
+                <td style={{ textAlign: "right", fontWeight: 700, color: "#0f172a", fontVariantNumeric: "tabular-nums" }}>
+                  {money(line(item).total)}
+                </td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+    );
+  };
+
   const summary = () => (
     <div className="qminimalsummary">
-      <section><small>TOTAL IN WORDS</small><b>{snap.details?.amountWords || "Amount payable as per the total shown"}</b><h3>Terms & conditions</h3><p>{snap.terms || "Prices are valid until the quotation validity date. Site readiness and required access are the customer's responsibility."}</p></section>
-      <aside><p><span>Sub total</span><b>{money(totals.subtotal)}</b></p><p><span>Discount</span><b>- {money(totals.discount)}</b></p><p><span>Taxable value</span><b>{money(totals.taxable)}</b></p><p><span>CGST</span><b>{money(totals.tax / 2)}</b></p><p><span>SGST</span><b>{money(totals.tax / 2)}</b></p><p className="qminimaltotal"><span>Total</span><b>{money(totals.grand)}</b></p><div>Authorised Signatory</div></aside>
+      <section>
+        <small>TOTAL IN WORDS</small>
+        <b>{snap.details?.amountWords || inWords(totals.grand)}</b>
+        <h3>Terms &amp; Conditions</h3>
+        <p>
+          {snap.terms ||
+            "1. Quotation validity is 30 calendar days from issue. 2. Payment follows agreed project milestones. 3. GST 18% is billed in compliance with Indian tax laws. 4. Standard delivery lead time is 2 to 3 weeks upon confirmed advance."}
+        </p>
+      </section>
+      <aside>
+        <p><span>Subtotal</span><b>{money(totals.subtotal)}</b></p>
+        {totals.discount > 0 && <p><span>Discount</span><b>- {money(totals.discount)}</b></p>}
+        <p><span>Taxable Value</span><b>{money(totals.taxable)}</b></p>
+        {snap.taxMode !== "Non-GST" && (
+          <>
+            <p><span>CGST (9%)</span><b>{money(totals.tax / 2)}</b></p>
+            <p><span>SGST (9%)</span><b>{money(totals.tax / 2)}</b></p>
+          </>
+        )}
+        <p className="qminimaltotal"><span>Total</span><b>{money(totals.grand)}</b></p>
+        <div style={{ marginTop: "12px", borderTop: "1px dashed #cbd5e1", paddingTop: "8px", textAlign: "center", fontSize: "9px", color: "#64748b" }}>
+          Authorised Signatory
+        </div>
+      </aside>
     </div>
   );
-  const footer = (page: number, count: number) => <footer className="qminimalfoot"><span>{branding.footer || companyName}</span><span>{quote.number}</span><span>{page} / {count}</span></footer>;
-  if (compactSinglePage) return (
-    <article className="qpaper qminimal" style={{ "--doc-primary": branding.primaryColour || "#2b6cb0" } as CSSProperties}>
-      <section>{header()}{table(items)}{summary()}{footer(1, 1)}</section>
-    </article>
+
+  const footer = (page: number, count: number) => (
+    <footer className="qminimalfoot">
+      <span>{branding.footer || companyName}</span>
+      <span>{quote.number}</span>
+      <span>Page {page} of {count}</span>
+    </footer>
   );
-  const pageCount = chunks.length + 1;
+
+  const totalPageCount = pages.length;
+
   return (
-    <article className="qpaper qminimal" style={{ "--doc-primary": branding.primaryColour || "#2b6cb0" } as CSSProperties}>
-      {chunks.map((chunk, index) => <section key={index}>{header(index > 0)}{table(chunk)}{footer(index + 1, pageCount)}</section>)}
-      <section>{header(true)}<div className="qminimalsummarytitle"><small>COMMERCIAL SUMMARY</small><h2>{snap.details?.title || "Quotation summary"}</h2><p>{customerName} - {siteName}</p></div>{summary()}{footer(pageCount, pageCount)}</section>
+    <article
+      className="qpaper qminimal"
+      style={{ "--doc-primary": branding.primaryColour || "#2b6cb0" } as CSSProperties}
+    >
+      {pages.map((p, idx) => (
+        <section key={idx}>
+          {header(idx > 0)}
+          {p.items.length > 0 && table(p.items, p.startSno)}
+          {p.showSummary && (
+            <>
+              {p.items.length === 0 && (
+                <div className="qminimalsummarytitle">
+                  <small>COMMERCIAL SUMMARY</small>
+                  <h2>{snap.details?.title || "Quotation Summary"}</h2>
+                  <p>{customerName} — {siteName}</p>
+                </div>
+              )}
+              {summary()}
+            </>
+          )}
+          {footer(idx + 1, totalPageCount)}
+        </section>
+      ))}
     </article>
   );
 }
@@ -6593,8 +7852,9 @@ function Files({ rows }: R) {
     </section>
   );
 }
-function Totals({ t, role }: R) {
+function Totals({ t, role, dealerTier }: R) {
   const isAdmin = role === "admin";
+  const isDealer = role === "dealer";
   return (
     <div className="qtotals">
       <h3>Quotation total</h3>
@@ -6619,6 +7879,97 @@ function Totals({ t, role }: R) {
         <b>{money(t.grand)}</b>
       </p>
 
+      {/* For Dealers: Show buying cost from Techomie (with GST) and net margin */}
+      {isDealer && (
+        <div
+          className="qdealer-margin-box"
+          style={{
+            marginTop: "16px",
+            padding: "14px",
+            background: "#f0fdf4",
+            border: "1.5px solid #86efac",
+            borderRadius: "10px",
+          }}
+        >
+          <div
+            style={{
+              display: "flex",
+              justifyContent: "space-between",
+              alignItems: "center",
+              marginBottom: "8px",
+            }}
+          >
+            <span
+              style={{
+                fontSize: "11px",
+                fontWeight: 700,
+                color: "#166534",
+                textTransform: "uppercase",
+                letterSpacing: "0.04em",
+              }}
+            >
+              YOUR MARGIN &amp; PURCHASE
+            </span>
+            <span
+              style={{
+                fontSize: "10px",
+                fontWeight: 700,
+                padding: "2px 6px",
+                borderRadius: "4px",
+                background: "#dcfce7",
+                color: "#15803d",
+              }}
+            >
+              {dealerTier === "authorized" ? "Authorised Dealer" : "Sub Dealer"}
+            </span>
+          </div>
+
+          <p style={{ display: "flex", justifyContent: "space-between", margin: "4px 0", fontSize: "12px", color: "#475569" }}>
+            <span>Taxable Selling Value</span>
+            <b>{money(t.taxable)}</b>
+          </p>
+          <p style={{ display: "flex", justifyContent: "space-between", margin: "4px 0", fontSize: "12px", color: "#475569" }}>
+            <span>Purchase from Techomie (Excl. GST)</span>
+            <b>{money(t.dealerCostExGst)}</b>
+          </p>
+          <div style={{ height: "1px", background: "#bbf7d0", margin: "6px 0" }} />
+          <p style={{ display: "flex", justifyContent: "space-between", margin: "4px 0", fontSize: "13.5px", fontWeight: 700 }}>
+            <span style={{ color: "#166534" }}>Your Dealer Profit (Excl. GST)</span>
+            <b style={{ color: (t.dealerProfit || 0) >= 0 ? "#15803d" : "#dc2626", fontSize: "15px" }}>
+              {money(t.dealerProfit || 0)}
+            </b>
+          </p>
+          <p style={{ display: "flex", justifyContent: "space-between", margin: "2px 0", fontSize: "13px", fontWeight: 700 }}>
+            <span style={{ color: "#166534" }}>Your Net Margin</span>
+            <b style={{ color: (t.dealerProfit || 0) >= 0 ? "#15803d" : "#dc2626" }}>
+              {t.dealerMargin || 0}%
+            </b>
+          </p>
+          <div style={{ height: "1px", background: "#e2e8f0", margin: "6px 0" }} />
+          <p style={{ display: "flex", justifyContent: "space-between", margin: "3px 0", fontSize: "11.5px", color: "#64748b" }}>
+            <span>GST on Purchase (+18%)</span>
+            <b>+ {money(t.dealerGst)}</b>
+          </p>
+          <p
+            style={{
+              display: "flex",
+              justifyContent: "space-between",
+              margin: "3px 0",
+              fontSize: "12px",
+              fontWeight: 600,
+              color: "#0f172a",
+            }}
+          >
+            <span>Payable to Techomie (With GST)</span>
+            <b style={{ color: "#0284c7" }}>{money(t.dealerCostWithGst)}</b>
+          </p>
+          <small style={{ display: "block", fontSize: "10.5px", color: "#64748b", marginTop: "6px", fontStyle: "italic" }}>
+            * Selling price is without GST. GST is added at the end on billing. Dealer profit &amp; margin are calculated without GST.
+          </small>
+        </div>
+      )}
+
+      {/* For Admin: Show Admin Profit and Dealer Billing/Margin if applicable */}
       {isAdmin && (
         <div className="qadmin-profit-box">
           <div className="qadmin-profit-header">
@@ -6639,6 +7990,26 @@ function Totals({ t, role }: R) {
             <span>Profit Margin</span>
             <b>{t.margin || 0}%</b>
           </p>
+
+          {t.dealerCostWithGst > 0 && (
+            <div style={{ marginTop: "10px", paddingTop: "8px", borderTop: "1px dashed rgba(255,255,255,0.2)" }}>
+              <div style={{ fontSize: "10px", fontWeight: 700, color: "#bae6fd", textTransform: "uppercase", marginBottom: "4px" }}>
+                DEALER BILLING &amp; MARGIN
+              </div>
+              <p style={{ display: "flex", justifyContent: "space-between", margin: "2px 0", fontSize: "11px", color: "#cbd5e1" }}>
+                <span>Dealer Buy (Ex-GST):</span>
+                <b style={{ color: "#fff" }}>{money(t.dealerCostExGst)}</b>
+              </p>
+              <p style={{ display: "flex", justifyContent: "space-between", margin: "2px 0", fontSize: "11px", color: "#cbd5e1" }}>
+                <span>Dealer Buy (with GST):</span>
+                <b style={{ color: "#fff" }}>{money(t.dealerCostWithGst)}</b>
+              </p>
+              <p style={{ display: "flex", justifyContent: "space-between", margin: "2px 0", fontSize: "11px", color: "#cbd5e1" }}>
+                <span>Dealer Profit (Excl. GST):</span>
+                <b style={{ color: "#86efac" }}>{money(t.dealerProfit)} ({t.dealerMargin}%)</b>
+              </p>
+            </div>
+          )}
         </div>
       )}
     </div>
@@ -6669,29 +8040,64 @@ const line = (x: R) => {
     margin = taxable > 0 ? Math.round((profit / taxable) * 100) : 0;
   return { base, discount, taxable, tax, total: taxable + tax, unitCost, cost, profit, margin };
 };
-const calc = (s: R) => {
+const calc = (s: R, dealerTier: string = "sub_dealer", role: string = "") => {
   const items = (s?.floors || [])
       .flatMap((f: R) => (f.rooms || []).flatMap((r: R) => r.items || []))
-      .concat(s?.projectItems || []),
-    r = items.reduce(
-      (a: R, x: R) => {
-        const y = line(x);
-        a.subtotal += y.base;
-        a.discount += y.discount;
-        a.taxable += y.taxable;
-        a.tax += y.tax;
-        a.cost += y.cost;
-        return a;
-      },
-      { subtotal: 0, discount: 0, taxable: 0, tax: 0, cost: 0 },
-    );
-  const profit = Math.round((r.taxable - r.cost) * 100) / 100;
-  const margin = r.taxable > 0 ? Math.round((profit / r.taxable) * 100) : 0;
+      .concat(s?.projectItems || []);
+
+  const grossValue = items.reduce(
+    (acc: number, it: R) => (it.optional && it.excluded ? acc : acc + Number(it.price || 0) * (wholeQty(it.qty) || 1)),
+    0
+  );
+
+  let subtotal = 0, discount = 0, taxable = 0, tax = 0, cost = 0;
+  let dealerCostExGst = 0, dealerGst = 0;
+
+  for (const it of items) {
+    const y = line(it);
+    subtotal += y.base;
+    discount += y.discount;
+    taxable += y.taxable;
+    tax += y.tax;
+    cost += y.cost;
+
+    if (!it.optional || !it.excluded) {
+      const qty = wholeQty(it.qty);
+      const disc = it.dealerDiscount !== undefined
+        ? Number(it.dealerDiscount)
+        : getDealerItemDiscount(it, dealerTier, grossValue);
+      const unitBase = Number(it.price || 0);
+      const unitDealerPrice = unitBase * (1 - disc / 100);
+      const gstRate = Number(it.gst || 18);
+      const lineCostEx = unitDealerPrice * qty;
+      const lineGst = (lineCostEx * gstRate) / 100;
+      dealerCostExGst += lineCostEx;
+      dealerGst += lineGst;
+    }
+  }
+
+  const grand = Math.round((taxable + tax) * 100) / 100;
+  const adminProfit = Math.round((taxable - cost) * 100) / 100;
+  const adminMargin = taxable > 0 ? Math.round((adminProfit / taxable) * 100) : 0;
+
+  const dealerCostWithGst = Math.round((dealerCostExGst + dealerGst) * 100) / 100;
+  // Selling price is without GST; dealer profit & margin are shown without GST:
+  const dealerProfit = Math.round((taxable - dealerCostExGst) * 100) / 100;
+  const dealerMargin = taxable > 0 ? Math.round((dealerProfit / taxable) * 100) : 0;
+
   return {
-    ...r,
-    cost: Math.round(r.cost * 100) / 100,
-    profit,
-    margin,
-    grand: Math.round((r.taxable + r.tax) * 100) / 100,
+    subtotal: Math.round(subtotal * 100) / 100,
+    discount: Math.round(discount * 100) / 100,
+    taxable: Math.round(taxable * 100) / 100,
+    tax: Math.round(tax * 100) / 100,
+    cost: Math.round(cost * 100) / 100,
+    profit: adminProfit,
+    margin: adminMargin,
+    grand,
+    dealerCostExGst: Math.round(dealerCostExGst * 100) / 100,
+    dealerGst: Math.round(dealerGst * 100) / 100,
+    dealerCostWithGst,
+    dealerProfit,
+    dealerMargin,
   };
 };

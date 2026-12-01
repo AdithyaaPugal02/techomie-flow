@@ -515,49 +515,49 @@
 .qboqtable .col-sno,
 .qboqtable th.th-sno,
 .qboqtable td.td-sno {
-  width: 34px !important;
-  min-width: 34px !important;
-  max-width: 34px !important;
+  width: 32px !important;
+  min-width: 32px !important;
+  max-width: 32px !important;
   font-weight: 700 !important;
   color: #64748b !important;
   text-align: center !important;
   vertical-align: middle !important;
-  font-size: 9.5px !important;
-  padding: 5px 2px !important;
+  font-size: 9px !important;
+  padding: 4px 2px !important;
   box-sizing: border-box !important;
 }
 
 .qboqtable .col-img,
 .qboqtable th.th-img,
 .qboqtable td.td-img {
-  width: 125px !important;
-  min-width: 125px !important;
-  max-width: 125px !important;
+  width: 72px !important;
+  min-width: 72px !important;
+  max-width: 72px !important;
   text-align: center !important;
   vertical-align: middle !important;
-  padding: 5px 4px !important;
+  padding: 4px 3px !important;
   box-sizing: border-box !important;
 }
 
 .qboqtable .qboqimgwrap {
-  width: 115px !important;
-  height: 78px !important;
+  width: 66px !important;
+  height: 48px !important;
   display: flex !important;
   align-items: center !important;
   justify-content: center !important;
   background: #ffffff !important;
   border: 1px solid #e2e8f0 !important;
-  border-radius: 8px !important;
-  padding: 3px !important;
+  border-radius: 6px !important;
+  padding: 2px !important;
   margin: 0 auto !important;
-  box-shadow: 0 1px 4px rgba(15, 23, 42, 0.06) !important;
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.05) !important;
   overflow: hidden !important;
   box-sizing: border-box !important;
 }
 .qboqtable .qboqimgwrap img,
 .qboqtable td.td-img img {
-  max-width: 109px !important;
-  max-height: 72px !important;
+  max-width: 62px !important;
+  max-height: 44px !important;
   width: auto !important;
   height: auto !important;
   object-fit: contain !important;
@@ -570,37 +570,38 @@
 .qboqtable td.td-details {
   width: auto !important;
   vertical-align: middle !important;
-  padding: 5px 6px 5px 6px !important;
+  padding: 4px 6px !important;
   box-sizing: border-box !important;
   word-break: break-word !important;
   overflow-wrap: break-word !important;
+  white-space: normal !important;
 }
 .qboqtable td.td-details b {
   display: block !important;
-  font-size: 11px !important;
+  font-size: 10.5px !important;
   font-weight: 700 !important;
   color: #0f172a !important;
   line-height: 1.35 !important;
 }
 .qboqtable td.td-details small {
   display: block !important;
-  font-size: 8.5px !important;
+  font-size: 8px !important;
   color: #64748b !important;
-  line-height: 1.35 !important;
+  line-height: 1.3 !important;
   margin-top: 2px !important;
 }
 
 .qboqtable .col-qty,
 .qboqtable th.th-qty,
 .qboqtable td.td-qty {
-  width: 38px !important;
-  min-width: 38px !important;
-  max-width: 38px !important;
+  width: 36px !important;
+  min-width: 36px !important;
+  max-width: 36px !important;
   text-align: center !important;
   vertical-align: middle !important;
-  padding: 5px 2px !important;
+  padding: 4px 2px !important;
   font-weight: 700 !important;
-  font-size: 10px !important;
+  font-size: 9.5px !important;
   color: #0f172a !important;
   white-space: nowrap !important;
   box-sizing: border-box !important;
@@ -609,14 +610,14 @@
 .qboqtable .col-unit,
 .qboqtable th.th-unit,
 .qboqtable td.td-unit {
-  width: 40px !important;
-  min-width: 40px !important;
-  max-width: 40px !important;
+  width: 36px !important;
+  min-width: 36px !important;
+  max-width: 36px !important;
   text-align: center !important;
   vertical-align: middle !important;
-  padding: 5px 2px !important;
+  padding: 4px 2px !important;
   color: #64748b !important;
-  font-size: 9px !important;
+  font-size: 8.5px !important;
   white-space: nowrap !important;
   box-sizing: border-box !important;
 }
@@ -624,48 +625,66 @@
 .qboqtable .col-rate,
 .qboqtable th.th-rate,
 .qboqtable td.td-rate {
-  width: 74px !important;
-  min-width: 74px !important;
-  max-width: 74px !important;
+  width: 66px !important;
+  min-width: 66px !important;
+  max-width: 66px !important;
   text-align: right !important;
   vertical-align: middle !important;
-  padding: 5px 4px !important;
+  padding: 4px 3px !important;
   font-family: inherit !important;
-  font-size: 9.5px !important;
+  font-size: 9px !important;
   font-weight: 600 !important;
   color: #334155 !important;
   white-space: nowrap !important;
+  font-variant-numeric: tabular-nums !important;
   box-sizing: border-box !important;
 }
 
 .qboqtable .col-disc,
 .qboqtable th.th-disc,
 .qboqtable td.td-disc {
-  width: 42px !important;
-  min-width: 42px !important;
-  max-width: 42px !important;
+  width: 38px !important;
+  min-width: 38px !important;
+  max-width: 38px !important;
   text-align: center !important;
   vertical-align: middle !important;
-  padding: 5px 2px !important;
+  padding: 4px 2px !important;
   color: #64748b !important;
-  font-size: 9px !important;
+  font-size: 8.5px !important;
   white-space: nowrap !important;
+  box-sizing: border-box !important;
+}
+
+.qboqtable .col-discamt,
+.qboqtable th.th-discamt,
+.qboqtable td.td-discamt {
+  width: 58px !important;
+  min-width: 58px !important;
+  max-width: 58px !important;
+  text-align: right !important;
+  vertical-align: middle !important;
+  padding: 4px 3px !important;
+  color: #64748b !important;
+  font-size: 8.5px !important;
+  white-space: nowrap !important;
+  font-variant-numeric: tabular-nums !important;
   box-sizing: border-box !important;
 }
 
 .qboqtable .col-amt,
 .qboqtable th.th-amt,
 .qboqtable td.td-amt {
-  width: 84px !important;
-  min-width: 84px !important;
-  max-width: 84px !important;
+  width: 76px !important;
+  min-width: 76px !important;
+  max-width: 76px !important;
   text-align: right !important;
   vertical-align: middle !important;
-  padding: 5px 4px !important;
-  font-weight: 800 !important;
-  font-size: 10px !important;
+  padding: 4px 3px !important;
+  font-weight: 700 !important;
+  font-size: 9.5px !important;
   color: #0f172a !important;
   white-space: nowrap !important;
+  font-variant-numeric: tabular-nums !important;
   box-sizing: border-box !important;
 }
 
@@ -3502,9 +3521,9 @@
 /* Ultra-crisp BOQ Table Luxury Polish */
 .qboqtable {
   border: 1px solid #cbd5e1 !important;
-  border-collapse: separate !important;
-  border-spacing: 0 !important;
-  border-radius: 8px !important;
+  border-collapse: collapse !important;
+  table-layout: fixed !important;
+  width: 100% !important;
   overflow: hidden !important;
 }
 
@@ -3736,9 +3755,9 @@
 
 .qboqtable {
   border: 1px solid #cbd5e1 !important;
-  border-collapse: separate !important;
-  border-spacing: 0 !important;
-  border-radius: 0 0 8px 8px !important;
+  border-collapse: collapse !important;
+  table-layout: fixed !important;
+  width: 100% !important;
   overflow: hidden !important;
   box-shadow: 0 2px 8px rgba(15, 23, 42, 0.04) !important;
 }
@@ -4397,4 +4416,146 @@
   font-size: 7px !important;
   line-height: 1.25 !important;
 }
+
+/* ==========================================================================
+   PERFECT A4 DIMENSIONS & BOQ TABLE STYLES
+   ========================================================================== */
+.qpaper > section,
+.qpaperpremium > section,
+.qpaper.qminimal > section {
+  width: 210mm !important;
+  min-height: 297mm !important;
+  max-height: 297mm !important;
+  height: 297mm !important;
+  padding: 13mm 15mm 22mm 15mm !important;
+  box-sizing: border-box !important;
+  page-break-after: always;
+  break-after: page;
+  position: relative !important;
+  overflow: hidden !important;
+  background: #ffffff;
+}
+
+.noviq-product-badge {
+  display: inline-block !important;
+  background: #f0fdf4 !important;
+  color: #166534 !important;
+  border: 1px solid #bbf7d0 !important;
+  border-radius: 3px !important;
+  font-size: 8px !important;
+  font-weight: 800 !important;
+  letter-spacing: 0.04em !important;
+  padding: 1px 5px !important;
+  margin-left: 5px !important;
+  vertical-align: middle !important;
+}
+
+/* Cover Page Parties Grid (Dealer & Customer) */
+.qcover-parties-grid {
+  display: grid !important;
+  grid-template-columns: 1fr 1fr !important;
+  gap: 10px !important;
+  margin-top: 12mm !important;
+  position: relative !important;
+  z-index: 2 !important;
+}
+.qparty-card {
+  background: rgba(7, 20, 37, 0.85) !important;
+  border: 1px solid rgba(255, 255, 255, 0.16) !important;
+  border-radius: 8px !important;
+  padding: 8px 12px !important;
+  display: flex !important;
+  flex-direction: column !important;
+  gap: 3px !important;
+  color: #ffffff !important;
+}
+.qparty-card small {
+  font-size: 7px !important;
+  font-weight: 800 !important;
+  letter-spacing: 0.14em !important;
+  color: #60a5fa !important;
+  text-transform: uppercase !important;
+}
+.qparty-card b {
+  font-size: 11.5px !important;
+  color: #ffffff !important;
+  line-height: 1.25 !important;
+}
+.qparty-card p {
+  font-size: 8.5px !important;
+  color: #cbd5e1 !important;
+  margin: 0 !important;
+  line-height: 1.3 !important;
+}
+.qparty-contacts {
+  display: flex !important;
+  flex-wrap: wrap !important;
+  gap: 6px !important;
+  margin-top: 3px !important;
+  font-size: 8px !important;
+  color: #94a3b8 !important;
+}
+.qparty-contacts strong {
+  color: #f1f5f9 !important;
+}
+
+/* Minimalist Commercial BOQ Table */
+.qminimalboqtable {
+  width: 100% !important;
+  border-collapse: collapse !important;
+  table-layout: fixed !important;
+  font-size: 9px !important;
+  box-sizing: border-box !important;
+  margin: 10px 0 !important;
+  border: 1px solid #cbd5e1 !important;
+}
+.qminimalboqtable thead th {
+  background: #0f172a !important;
+  color: #ffffff !important;
+  font-size: 8px !important;
+  font-weight: 700 !important;
+  letter-spacing: 0.05em !important;
+  padding: 6px 4px !important;
+  border: 1px solid #334155 !important;
+  vertical-align: middle !important;
+}
+.qminimalboqtable tbody td {
+  padding: 5px 4px !important;
+  border: 1px solid #e2e8f0 !important;
+  vertical-align: middle !important;
+  color: #1e293b !important;
+  box-sizing: border-box !important;
+}
+.qminimalboqtable tbody tr:nth-child(even) td {
+  background: #f8fafc !important;
+}
+
+/* 2-Column Balanced Finance Grid */
+.qfinance-grid-layout {
+  display: grid !important;
+  grid-template-columns: 1fr 1.06fr !important;
+  gap: 12px !important;
+  margin-top: 6px !important;
+  align-items: start !important;
+}
+.qfinance-col {
+  display: flex !important;
+  flex-direction: column !important;
+  gap: 7px !important;
+}
+.qfinance-col .qfloortablebox,
+.qfinance-col .qprojectsummarytablebox,
+.qfinance-col .qinstallationchargesbox,
+.qfinance-col .qmilestones-block,
+.qfinance-col .qprojecttimelinebox,
+.qfinance-col .qcommercialtermsbox {
+  margin: 0 !important;
+  box-sizing: border-box !important;
+}
+.qfinance-col .qfloortablebox table,
+.qfinance-col .qprojectsummarytablebox table {
+  width: 100% !important;
+  table-layout: fixed !important;
+}
+
 

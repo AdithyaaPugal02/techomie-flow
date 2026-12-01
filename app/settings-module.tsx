@@ -14,7 +14,8 @@ import {
   DangerZoneManager,
 } from "./settings-visual-editors";
 type R = Record<string, any>;
-const sections = [
+
+const adminSections = [
   ["company", "Company Profile"],
   ["branding", "Branding and PDF Design"],
   ["banks", "Bank and Payment Details"],
@@ -23,7 +24,7 @@ const sections = [
   ["paymentTerms", "Payment Terms"],
   ["warranty", "Warranty and Service Templates"],
   ["terms", "Terms and Conditions Templates"],
-  ["users", "Manage Employees"],
+  ["users", "Manage Employees & Dealers"],
   ["masters", "Items, Categories, Suppliers and Price Rules"],
   ["workflows", "Workflow and Status Settings"],
   ["notifications", "Notifications and Reminders"],
@@ -33,6 +34,17 @@ const sections = [
   ["danger", "Advanced / Danger Zone"],
   ["profile", "My Profile & Password"],
 ] as const;
+
+const dealerSections = [
+  ["dealer_profile", "Dealership Profile & Quotation Details"],
+  ["dealer_tier", "Dealer Tier & Discount Rules"],
+  ["profile", "My Account & Password"],
+] as const;
+
+const staffSections = [
+  ["profile", "My Profile & Password"],
+] as const;
+
 const labels: R = {
   legalName: "Company legal name",
   displayName: "Display name",
@@ -74,23 +86,37 @@ const labels: R = {
 const title = (key: string) =>
   labels[key] ||
   key.replace(/([A-Z])/g, " $1").replace(/^./, (x) => x.toUpperCase());
+
 export default function SettingsModule({
   role,
   currentEmail,
+  currentUser,
 }: {
   role: string;
   currentEmail: string;
+  currentUser?: any;
 }) {
+  const isDealer = role === "dealer";
+  const isAdmin = role === "admin";
+  const sections = useMemo(() => {
+    if (isAdmin) return adminSections;
+    if (isDealer) return dealerSections;
+    return staffSections;
+  }, [isAdmin, isDealer]);
+
   const [active, setActive] = useState(
-      role === "admin" ? "company" : "profile",
-    ),
-    [settings, setSettings] = useState<R>({}),
-    [profile, setProfile] = useState<R>({}),
-    [audit, setAudit] = useState<R[]>([]),
-    [system, setSystem] = useState<R>({}),
-    [users, setUsers] = useState<R[]>([]),
-    [busy, setBusy] = useState(false),
-    [notice, setNotice] = useState("");
+    isAdmin ? "company" : isDealer ? "dealer_profile" : "profile"
+  );
+  const [settings, setSettings] = useState<R>({});
+  const [profile, setProfile] = useState<R>({});
+  const [dealerInfo, setDealerInfo] = useState<R>({});
+  const [dealerForm, setDealerForm] = useState<R>({});
+  const [audit, setAudit] = useState<R[]>([]);
+  const [system, setSystem] = useState<R>({});
+  const [users, setUsers] = useState<R[]>([]);
+  const [busy, setBusy] = useState(false);
+  const [notice, setNotice] = useState("");
+
   const load = async () => {
     const r = await fetch(
         `/api/settings?audit=${active === "security" ? 1 : 0}`,
@@ -104,34 +130,57 @@ export default function SettingsModule({
     setProfile(d.profile || {});
     setAudit(d.audit || []);
     setSystem(d.system || {});
-    const ur = await fetch("/api/users"),
-      ud = await ur.json();
-    if (ur.ok) setUsers(ud.users || []);
+    if (d.dealer) {
+      setDealerInfo(d.dealer);
+      setDealerForm(d.dealer.dealership || d.profile?.dealership || {});
+    } else if (d.profile?.dealership) {
+      setDealerForm(d.profile.dealership);
+      setDealerInfo({
+        dealerTier: d.profile.dealerTier || "sub_dealer",
+        dealership: d.profile.dealership,
+      });
+    }
+    if (isAdmin) {
+      const ur = await fetch("/api/users"),
+        ud = await ur.json();
+      if (ur.ok) setUsers(ud.users || []);
+    }
   };
+
   useEffect(() => {
     load();
   }, [active]);
+
   const save = async () => {
     setBusy(true);
-    const body =
-      active === "profile"
-        ? {
-            action: "profile",
-            profile,
-            password: profile.password || undefined,
-          }
-        : { action: "save", key: active, value: settings[active] };
+    let body: any;
+    if (active === "profile") {
+      body = {
+        action: "profile",
+        profile,
+        password: profile.password || undefined,
+      };
+    } else if (active === "dealer_profile") {
+      body = {
+        action: "dealer_profile",
+        dealership: dealerForm,
+      };
+    } else {
+      body = { action: "save", key: active, value: settings[active] };
+    }
     const r = await fetch("/api/settings", {
       method: "PATCH",
       headers: { "content-type": "application/json" },
       body: JSON.stringify(body),
-    }),
-      d = await r.json();
+    });
+    const d = await r.json();
     setBusy(false);
     setNotice(
       r.ok
         ? active === "profile"
           ? "Profile and login credentials updated successfully"
+          : active === "dealer_profile"
+          ? "Dealership details saved and applied to your quotations and invoices"
           : "Settings saved and applied"
         : d.error || "Unable to save",
     );
@@ -159,17 +208,23 @@ export default function SettingsModule({
     <div className="settingspage">
       <header>
         <div>
-          <small>{role === "admin" ? "ADMIN CONTROL CENTRE" : "COMPANY SETTINGS & PREFERENCES"}</small>
-          <h1>Settings</h1>
+          <small>{isAdmin ? "ADMIN CONTROL CENTRE" : isDealer ? "DEALERSHIP PREFERENCES" : "USER PREFERENCES"}</small>
+          <h1>{isDealer ? "Dealership Settings" : "Settings"}</h1>
           <p>
-            Company-wide rules, templates, master items, access and profile controls.
+            {isDealer
+              ? "Manage your dealership profile, proposal contact information, and review your authorized discount tier."
+              : "Company-wide rules, templates, master items, access and profile controls."}
           </p>
         </div>
         {active === "profile" ? (
           <button className="primary" onClick={save} disabled={busy}>
             {busy ? "Saving…" : "Save profile"}
           </button>
-        ) : role === "admin" &&
+        ) : active === "dealer_profile" ? (
+          <button className="primary" onClick={save} disabled={busy}>
+            {busy ? "Saving…" : "Save dealership"}
+          </button>
+        ) : isAdmin &&
           active !== "users" &&
           active !== "security" &&
           active !== "production" ? (
@@ -177,7 +232,7 @@ export default function SettingsModule({
             {busy ? "Saving…" : "Save changes"}
           </button>
         ) : null}
-        {active !== "users" && <button onClick={() => setActive("users")}>View employees</button>}
+        {isAdmin && active !== "users" && <button onClick={() => setActive("users")}>View employees & dealers</button>}
       </header>
       {notice && <div className="settingsnotice">{notice}</div>}
       <div className="settingslayout">
@@ -199,14 +254,28 @@ export default function SettingsModule({
             <span>
               {active === "profile"
                 ? "Your personal account profile and password"
-                : role === "admin"
-                  ? active === "integrations"
-                    ? "Credentials are stored only in server environment variables"
-                    : "Database-backed · audited"
-                  : "Company-wide master configuration · view access"}
+                : active === "dealer_profile"
+                ? "Dealership contact and bank details printed on your quotations"
+                : active === "dealer_tier"
+                ? "Your official dealership discount entitlements"
+                : isAdmin
+                ? active === "integrations"
+                  ? "Credentials are stored only in server environment variables"
+                  : "Database-backed · audited"
+                : "Company-wide master configuration · view access"}
             </span>
           </div>
-          {active === "profile" ? (
+          {active === "dealer_profile" ? (
+            <DealerProfileManager
+              value={dealerForm}
+              change={(k, v) => setDealerForm((prev: R) => ({ ...prev, [k]: v }))}
+              upload={upload}
+              onSave={save}
+              busy={busy}
+            />
+          ) : active === "dealer_tier" ? (
+            <DealerTierView dealerInfo={dealerInfo} />
+          ) : active === "profile" ? (
             <div className="settingscard settingsform">
               <Field label="Name">
                 <input
@@ -629,6 +698,558 @@ function Banks({
     </div>
   );
 }
+
+function DealerProfileManager({
+  value,
+  change,
+  upload,
+  onSave,
+  busy,
+}: {
+  value: R;
+  change: (key: string, val: any) => void;
+  upload: (key: string, file?: File) => void;
+  onSave: () => void;
+  busy: boolean;
+}) {
+  return (
+    <div className="settingscard settingsform">
+      <div style={{ gridColumn: "1 / -1", borderBottom: "1px solid #e2e8f0", paddingBottom: "14px", marginBottom: "10px" }}>
+        <h3 style={{ margin: "0 0 4px", fontSize: "16px", color: "#0f172a" }}>Dealership Identity & Proposal Details</h3>
+        <p style={{ margin: 0, fontSize: "12.5px", color: "#64748b" }}>
+          These dealership details, contacts, and bank accounts are automatically printed on your proposals and invoices.
+        </p>
+      </div>
+
+      <Field label="Dealership Display Name *">
+        <input
+          value={value.displayName || ""}
+          onChange={(e) => change("displayName", e.target.value)}
+          placeholder="e.g. Vetri Smart Automation"
+        />
+      </Field>
+
+      <Field label="Legal / Registered Business Name">
+        <input
+          value={value.legalName || ""}
+          onChange={(e) => change("legalName", e.target.value)}
+          placeholder="e.g. Vetri Smart Automation Private Limited"
+        />
+      </Field>
+
+      <Field label="Tagline / Proposal Header">
+        <input
+          value={value.tagline || ""}
+          onChange={(e) => change("tagline", e.target.value)}
+          placeholder="e.g. Authorised Smart Home Automation Partner"
+        />
+      </Field>
+
+      <Field label="Brand / Trading Name">
+        <input
+          value={value.brandName || ""}
+          onChange={(e) => change("brandName", e.target.value)}
+          placeholder="e.g. Vetri Smart"
+        />
+      </Field>
+
+      <div style={{ gridColumn: "1 / -1", borderBottom: "1px solid #e2e8f0", paddingBottom: "10px", marginTop: "14px" }}>
+        <h4 style={{ margin: "0 0 2px", fontSize: "14px", color: "#0f172a" }}>Contact & Proposal Representative</h4>
+      </div>
+
+      <Field label="Representative / Contact Name *">
+        <input
+          value={value.contactPerson || ""}
+          onChange={(e) => change("contactPerson", e.target.value)}
+          placeholder="e.g. Suresh Babu"
+        />
+      </Field>
+
+      <Field label="Contact Phone Number *">
+        <input
+          value={value.phone || ""}
+          onChange={(e) => change("phone", e.target.value)}
+          placeholder="e.g. 9876543210"
+        />
+      </Field>
+
+      <Field label="WhatsApp Number">
+        <input
+          value={value.whatsapp || ""}
+          onChange={(e) => change("whatsapp", e.target.value)}
+          placeholder="e.g. 9876543210"
+        />
+      </Field>
+
+      <Field label="Dealership Email Address *">
+        <input
+          value={value.email || ""}
+          onChange={(e) => change("email", e.target.value)}
+          placeholder="e.g. contact@vetrismart.com"
+        />
+      </Field>
+
+      <Field label="Website URL">
+        <input
+          value={value.website || ""}
+          onChange={(e) => change("website", e.target.value)}
+          placeholder="https://www.vetrismart.com"
+        />
+      </Field>
+
+      <div style={{ gridColumn: "1 / -1", borderBottom: "1px solid #e2e8f0", paddingBottom: "10px", marginTop: "14px" }}>
+        <h4 style={{ margin: "0 0 2px", fontSize: "14px", color: "#0f172a" }}>Dealership Address</h4>
+      </div>
+
+      <Field label="Registered Address">
+        <input
+          value={value.address || ""}
+          onChange={(e) => change("address", e.target.value)}
+          placeholder="Street address, shop / office number"
+        />
+      </Field>
+
+      <Field label="City">
+        <input
+          value={value.city || ""}
+          onChange={(e) => change("city", e.target.value)}
+          placeholder="e.g. Coimbatore"
+        />
+      </Field>
+
+      <Field label="State">
+        <input
+          value={value.state || "Tamil Nadu"}
+          onChange={(e) => change("state", e.target.value)}
+          placeholder="e.g. Tamil Nadu"
+        />
+      </Field>
+
+      <Field label="Pincode">
+        <input
+          value={value.pincode || ""}
+          onChange={(e) => change("pincode", e.target.value)}
+          placeholder="e.g. 641012"
+        />
+      </Field>
+
+      <div style={{ gridColumn: "1 / -1", borderBottom: "1px solid #e2e8f0", paddingBottom: "10px", marginTop: "14px" }}>
+        <h4 style={{ margin: "0 0 2px", fontSize: "14px", color: "#0f172a" }}>Taxation & Compliance</h4>
+      </div>
+
+      <Field label="GSTIN">
+        <input
+          value={value.gstin || ""}
+          onChange={(e) => change("gstin", e.target.value.toUpperCase())}
+          placeholder="15-character GSTIN (optional if unregistered)"
+        />
+      </Field>
+
+      <Field label="PAN Number">
+        <input
+          value={value.pan || ""}
+          onChange={(e) => change("pan", e.target.value.toUpperCase())}
+          placeholder="10-character PAN"
+        />
+      </Field>
+
+      <div style={{ gridColumn: "1 / -1", borderBottom: "1px solid #e2e8f0", paddingBottom: "10px", marginTop: "14px" }}>
+        <h4 style={{ margin: "0 0 2px", fontSize: "14px", color: "#0f172a" }}>Bank Details for Customer Payments</h4>
+        <small style={{ color: "#64748b" }}>These payment coordinates will be printed on your quotation and tax invoice documents.</small>
+      </div>
+
+      <Field label="Beneficiary / Account Name">
+        <input
+          value={value.bankAccountName || ""}
+          onChange={(e) => change("bankAccountName", e.target.value)}
+          placeholder="Account holder name"
+        />
+      </Field>
+
+      <Field label="Bank Name">
+        <input
+          value={value.bankName || ""}
+          onChange={(e) => change("bankName", e.target.value)}
+          placeholder="e.g. HDFC Bank / SBI / ICICI"
+        />
+      </Field>
+
+      <Field label="Account Number">
+        <input
+          value={value.accountNumber || value.bankAccountNumber || ""}
+          onChange={(e) => {
+            change("accountNumber", e.target.value);
+            change("bankAccountNumber", e.target.value);
+          }}
+          placeholder="Bank account number"
+        />
+      </Field>
+
+      <Field label="IFSC Code">
+        <input
+          value={value.ifsc || value.bankIfsc || ""}
+          onChange={(e) => {
+            change("ifsc", e.target.value.toUpperCase());
+            change("bankIfsc", e.target.value.toUpperCase());
+          }}
+          placeholder="e.g. HDFC0001234"
+        />
+      </Field>
+
+      <Field label="Branch">
+        <input
+          value={value.branch || value.bankBranch || ""}
+          onChange={(e) => {
+            change("branch", e.target.value);
+            change("bankBranch", e.target.value);
+          }}
+          placeholder="Branch name"
+        />
+      </Field>
+
+      <Field label="Account Type">
+        <select
+          value={value.accountType || "Current Account"}
+          onChange={(e) => change("accountType", e.target.value)}
+        >
+          <option value="Current Account">Current Account</option>
+          <option value="Savings Account">Savings Account</option>
+        </select>
+      </Field>
+
+      <Field label="UPI ID / VPA">
+        <input
+          value={value.upiId || value.upi || ""}
+          onChange={(e) => {
+            change("upiId", e.target.value);
+            change("upi", e.target.value);
+          }}
+          placeholder="e.g. vetri@hdfcbank"
+        />
+      </Field>
+
+      <Field label="Default Quotation Note">
+        <textarea
+          rows={3}
+          value={value.notes || ""}
+          onChange={(e) => change("notes", e.target.value)}
+          placeholder="Custom quotation note or payment instruction"
+        />
+      </Field>
+
+      <div style={{ gridColumn: "1 / -1", marginTop: "16px", display: "flex", justifyContent: "flex-end" }}>
+        <button className="primary" onClick={onSave} disabled={busy}>
+          {busy ? "Saving…" : "Save Dealership Details"}
+        </button>
+      </div>
+    </div>
+  );
+}
+
+function DealerTierView({ dealerInfo }: { dealerInfo: R }) {
+  const tier = dealerInfo.dealerTier || "sub_dealer";
+  const isAuthorized = tier === "authorized";
+  const [simValue, setSimValue] = useState<number>(250000);
+
+  const subDiscountRate = simValue > 200000 ? 25 : 20;
+  const subSavings = (simValue * subDiscountRate) / 100;
+  const subNet = simValue - subSavings;
+
+  return (
+    <div style={{ display: "flex", flexDirection: "column", gap: "20px" }}>
+      {/* Tier Status Hero Card */}
+      <div
+        style={{
+          background: isAuthorized
+            ? "linear-gradient(135deg, #0f172a 0%, #1e1b4b 50%, #311042 100%)"
+            : "linear-gradient(135deg, #092c3e 0%, #0f172a 50%, #172554 100%)",
+          color: "#fff",
+          borderRadius: "16px",
+          padding: "28px 32px",
+          border: isAuthorized ? "1px solid #c084fc" : "1px solid #38bdf8",
+          boxShadow: "0 10px 30px rgba(0,0,0,0.2)",
+          position: "relative",
+          overflow: "hidden",
+        }}
+      >
+        <div style={{ display: "flex", alignItems: "flex-start", justifyContent: "space-between", flexWrap: "wrap", gap: "16px" }}>
+          <div>
+            <span
+              style={{
+                display: "inline-flex",
+                alignItems: "center",
+                gap: "6px",
+                padding: "6px 14px",
+                borderRadius: "999px",
+                background: isAuthorized ? "linear-gradient(90deg, #f59e0b, #d97706)" : "linear-gradient(90deg, #0284c7, #0369a1)",
+                color: "#fff",
+                fontWeight: 800,
+                fontSize: "12px",
+                letterSpacing: "0.5px",
+                textTransform: "uppercase",
+                boxShadow: "0 2px 10px rgba(0,0,0,0.25)",
+              }}
+            >
+              {isAuthorized ? "★ AUTHORISED DEALER" : "🏷️ SUB DEALER"}
+            </span>
+            <h2 style={{ fontSize: "26px", fontWeight: 800, margin: "14px 0 6px", color: "#fff" }}>
+              {isAuthorized ? "Authorised Dealership Tier" : "Sub Dealer Partner Tier"}
+            </h2>
+            <p style={{ margin: 0, color: isAuthorized ? "#e9d5ff" : "#bae6fd", fontSize: "14px", maxWidth: "600px", lineHeight: 1.5 }}>
+              {isAuthorized
+                ? "You are an accredited Authorised Dealer with direct OEM partner discount privileges up to 40% across NOVIQ smart living categories."
+                : "You receive official sub-dealer margin discounts based on quotation value (20% up to ₹2,00,000 and 25% for values exceeding ₹2,00,000)."}
+            </p>
+          </div>
+
+          <div
+            style={{
+              background: "rgba(255,255,255,0.08)",
+              backdropFilter: "blur(8px)",
+              padding: "16px 20px",
+              borderRadius: "12px",
+              border: "1px solid rgba(255,255,255,0.15)",
+              textAlign: "right",
+              minWidth: "220px",
+            }}
+          >
+            <small style={{ color: "#94a3b8", display: "block", fontSize: "11px", textTransform: "uppercase", letterSpacing: "1px", fontWeight: 700 }}>
+              Primary Entitlements
+            </small>
+            <b style={{ fontSize: "20px", color: "#fff", display: "block", marginTop: "4px" }}>
+              {isAuthorized ? "40% & 30% Off" : "20% / 25% Off"}
+            </b>
+            <span style={{ fontSize: "12px", color: isAuthorized ? "#fbbf24" : "#38bdf8" }}>
+              {isAuthorized ? "Category A (40%) · Category B (30%)" : "Till 2L (20%) · >2L (25%)"}
+            </span>
+          </div>
+        </div>
+      </div>
+
+      {/* Entitlement Breakdown Cards */}
+      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(280px, 1fr))", gap: "16px" }}>
+        {isAuthorized ? (
+          <>
+            <div
+              style={{
+                background: "#ffffff",
+                border: "1px solid #e2e8f0",
+                borderRadius: "14px",
+                padding: "22px",
+                boxShadow: "0 2px 10px rgba(0,0,0,0.03)",
+                display: "flex",
+                flexDirection: "column",
+                gap: "10px",
+              }}
+            >
+              <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
+                <span style={{ fontSize: "13px", fontWeight: 700, color: "#64748b", textTransform: "uppercase" }}>Category Entitlement</span>
+                <span style={{ background: "#ecfdf5", color: "#059669", fontWeight: 800, fontSize: "13px", padding: "4px 10px", borderRadius: "999px", border: "1px solid #a7f3d0" }}>
+                  40% DISCOUNT
+                </span>
+              </div>
+              <h3 style={{ margin: "0", fontSize: "18px", color: "#0f172a" }}>NOVIQ Category A (Smart Panels & Switches)</h3>
+              <p style={{ margin: 0, fontSize: "13px", color: "#475569", lineHeight: 1.5 }}>
+                Enjoy flat <strong>40% discount</strong> on all NOVIQ smart switch panels, Titan series, Luxeray series, Zigbee switch modules, smart door locks, and accessories.
+              </p>
+              <div style={{ marginTop: "auto", paddingTop: "10px", borderTop: "1px solid #f1f5f9", fontSize: "12px", color: "#0284c7", fontWeight: 600 }}>
+                ✓ Pre-applied automatically in Quotation Builder
+              </div>
+            </div>
+
+            <div
+              style={{
+                background: "#ffffff",
+                border: "1px solid #e2e8f0",
+                borderRadius: "14px",
+                padding: "22px",
+                boxShadow: "0 2px 10px rgba(0,0,0,0.03)",
+                display: "flex",
+                flexDirection: "column",
+                gap: "10px",
+              }}
+            >
+              <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
+                <span style={{ fontSize: "13px", fontWeight: 700, color: "#64748b", textTransform: "uppercase" }}>Category Entitlement</span>
+                <span style={{ background: "#ecfdf5", color: "#059669", fontWeight: 800, fontSize: "13px", padding: "4px 10px", borderRadius: "999px", border: "1px solid #a7f3d0" }}>
+                  30% DISCOUNT
+                </span>
+              </div>
+              <h3 style={{ margin: "0", fontSize: "18px", color: "#0f172a" }}>NOVIQ Category B (Smart Fans & Controllers)</h3>
+              <p style={{ margin: 0, fontSize: "13px", color: "#475569", lineHeight: 1.5 }}>
+                Enjoy flat <strong>30% discount</strong> on all NOVIQ smart fans, fan controllers, Royal Edge smart switches, touch panels, and touch controllers.
+              </p>
+              <div style={{ marginTop: "auto", paddingTop: "10px", borderTop: "1px solid #f1f5f9", fontSize: "12px", color: "#0284c7", fontWeight: 600 }}>
+                ✓ Pre-applied automatically in Quotation Builder
+              </div>
+            </div>
+          </>
+        ) : (
+          <>
+            <div
+              style={{
+                background: "#ffffff",
+                border: "1px solid #e2e8f0",
+                borderRadius: "14px",
+                padding: "22px",
+                boxShadow: "0 2px 10px rgba(0,0,0,0.03)",
+                display: "flex",
+                flexDirection: "column",
+                gap: "10px",
+              }}
+            >
+              <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
+                <span style={{ fontSize: "13px", fontWeight: 700, color: "#64748b", textTransform: "uppercase" }}>Base Tier</span>
+                <span style={{ background: "#eff6ff", color: "#1d4ed8", fontWeight: 800, fontSize: "13px", padding: "4px 10px", borderRadius: "999px", border: "1px solid #bfdbfe" }}>
+                  20% DISCOUNT
+                </span>
+              </div>
+              <h3 style={{ margin: "0", fontSize: "18px", color: "#0f172a" }}>Up to ₹2,00,000 Value</h3>
+              <p style={{ margin: 0, fontSize: "13px", color: "#475569", lineHeight: 1.5 }}>
+                Sub dealers receive a guaranteed <strong>20% discount</strong> on all standard products for orders and quotation gross values up to ₹2,00,000 (2 Lakhs).
+              </p>
+              <div style={{ marginTop: "auto", paddingTop: "10px", borderTop: "1px solid #f1f5f9", fontSize: "12px", color: "#0284c7", fontWeight: 600 }}>
+                ✓ Default base margin discount
+              </div>
+            </div>
+
+            <div
+              style={{
+                background: "#ffffff",
+                border: "1px solid #e2e8f0",
+                borderRadius: "14px",
+                padding: "22px",
+                boxShadow: "0 2px 10px rgba(0,0,0,0.03)",
+                display: "flex",
+                flexDirection: "column",
+                gap: "10px",
+              }}
+            >
+              <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
+                <span style={{ fontSize: "13px", fontWeight: 700, color: "#64748b", textTransform: "uppercase" }}>Volume Tier</span>
+                <span style={{ background: "#ecfdf5", color: "#059669", fontWeight: 800, fontSize: "13px", padding: "4px 10px", borderRadius: "999px", border: "1px solid #a7f3d0" }}>
+                  25% DISCOUNT
+                </span>
+              </div>
+              <h3 style={{ margin: "0", fontSize: "18px", color: "#0f172a" }}>More than ₹2,00,000 Value</h3>
+              <p style={{ margin: 0, fontSize: "13px", color: "#475569", lineHeight: 1.5 }}>
+                Reach over ₹2,00,000 (2 Lakhs) total quotation gross value to automatically unlock an elevated <strong>25% volume discount</strong> across the quotation.
+              </p>
+              <div style={{ marginTop: "auto", paddingTop: "10px", borderTop: "1px solid #f1f5f9", fontSize: "12px", color: "#16a34a", fontWeight: 600 }}>
+                ⚡ Automatically upgrades when quote crosses ₹2 Lakhs
+              </div>
+            </div>
+          </>
+        )}
+      </div>
+
+      {/* Simulator Widget */}
+      <div
+        style={{
+          background: "#f8fafc",
+          border: "1px solid #e2e8f0",
+          borderRadius: "14px",
+          padding: "22px",
+        }}
+      >
+        <h3 style={{ margin: "0 0 6px", fontSize: "16px", color: "#0f172a" }}>
+          🧮 Dealership Discount Simulator
+        </h3>
+        <p style={{ margin: "0 0 16px", fontSize: "13px", color: "#64748b" }}>
+          Simulate quotation totals and preview your exact tier savings.
+        </p>
+
+        <div style={{ display: "flex", gap: "16px", flexWrap: "wrap", alignItems: "flex-end" }}>
+          <label style={{ display: "flex", flexDirection: "column", gap: "6px" }}>
+            <span style={{ fontSize: "12px", fontWeight: 700, color: "#475569" }}>Quotation Value (₹)</span>
+            <input
+              type="number"
+              step="10000"
+              min="10000"
+              value={simValue}
+              onChange={(e) => setSimValue(Number(e.target.value) || 0)}
+              style={{
+                fontSize: "16px",
+                fontWeight: 700,
+                padding: "10px 14px",
+                borderRadius: "8px",
+                border: "1px solid #cbd5e1",
+                minWidth: "200px",
+              }}
+            />
+          </label>
+
+          <div style={{ display: "flex", gap: "12px", flexWrap: "wrap" }}>
+            {!isAuthorized ? (
+              <div
+                style={{
+                  background: "#fff",
+                  border: "1px solid #cbd5e1",
+                  borderRadius: "8px",
+                  padding: "10px 16px",
+                  display: "flex",
+                  alignItems: "center",
+                  gap: "14px",
+                }}
+              >
+                <div>
+                  <small style={{ color: "#64748b", display: "block", fontSize: "11px" }}>Applicable Rate</small>
+                  <b style={{ color: subDiscountRate === 25 ? "#16a34a" : "#0284c7", fontSize: "16px" }}>
+                    {subDiscountRate}% Discount
+                  </b>
+                </div>
+                <div style={{ borderLeft: "1px solid #e2e8f0", paddingLeft: "14px" }}>
+                  <small style={{ color: "#64748b", display: "block", fontSize: "11px" }}>Total Savings</small>
+                  <b style={{ color: "#16a34a", fontSize: "16px" }}>
+                    ₹{subSavings.toLocaleString("en-IN")}
+                  </b>
+                </div>
+                <div style={{ borderLeft: "1px solid #e2e8f0", paddingLeft: "14px" }}>
+                  <small style={{ color: "#64748b", display: "block", fontSize: "11px" }}>Net Cost</small>
+                  <b style={{ color: "#0f172a", fontSize: "16px" }}>
+                    ₹{subNet.toLocaleString("en-IN")}
+                  </b>
+                </div>
+              </div>
+            ) : (
+              <div
+                style={{
+                  background: "#fff",
+                  border: "1px solid #cbd5e1",
+                  borderRadius: "8px",
+                  padding: "10px 16px",
+                  display: "flex",
+                  alignItems: "center",
+                  gap: "14px",
+                }}
+              >
+                <div>
+                  <small style={{ color: "#64748b", display: "block", fontSize: "11px" }}>Category A (40%)</small>
+                  <b style={{ color: "#16a34a", fontSize: "15px" }}>
+                    Save ₹{((simValue * 0.4)).toLocaleString("en-IN")}
+                  </b>
+                </div>
+                <div style={{ borderLeft: "1px solid #e2e8f0", paddingLeft: "14px" }}>
+                  <small style={{ color: "#64748b", display: "block", fontSize: "11px" }}>Category B (30%)</small>
+                  <b style={{ color: "#0284c7", fontSize: "15px" }}>
+                    Save ₹{((simValue * 0.3)).toLocaleString("en-IN")}
+                  </b>
+                </div>
+              </div>
+            )}
+          </div>
+        </div>
+
+        {!isAuthorized && simValue <= 200000 && (
+          <p style={{ margin: "12px 0 0", fontSize: "12px", color: "#0284c7", fontWeight: 600 }}>
+            💡 Tip: Add ₹{(200000 - simValue).toLocaleString("en-IN")} more to quotation to reach ₹2,00,000 and unlock 25% discount across the whole quote!
+          </p>
+        )}
+      </div>
+    </div>
+  );
+}
+
 function Users({
   users,
   currentEmail,
@@ -642,6 +1263,7 @@ function Users({
   notice: (s: string) => void;
   isAdmin?: boolean;
 }) {
+  const [filter, setFilter] = useState<"all" | "employees" | "dealers">("all");
   const [modalOpen, setModalOpen] = useState(false);
   const [editingUser, setEditingUser] = useState<R | null>(null);
   const [isNew, setIsNew] = useState(false);
@@ -650,6 +1272,7 @@ function Users({
     email: "",
     phone: "",
     role: "sales",
+    dealerTier: "sub_dealer",
     password: "",
     active: true,
   });
@@ -662,6 +1285,7 @@ function Users({
     crm: { bg: "#f5f3ff", color: "#5b21b6", border: "#ddd6fe" },
     sales: { bg: "#eff6ff", color: "#1e40af", border: "#bfdbfe" },
     technician: { bg: "#fffbeb", color: "#92400e", border: "#fde68a" },
+    dealer: { bg: "#fdf4ff", color: "#86198f", border: "#f5d0fe" },
   };
 
   const getInitials = (name: string) => {
@@ -683,6 +1307,7 @@ function Users({
       email: "",
       phone: "",
       role: "sales",
+      dealerTier: "sub_dealer",
       password: "",
       active: true,
     });
@@ -694,18 +1319,34 @@ function Users({
   const openEdit = (u: R, focusPassword = false) => {
     setIsNew(false);
     setEditingUser(u);
+    const perms = typeof u.permissions === "string" ? JSON.parse(u.permissions) : (u.permissions || {});
     setForm({
       id: u.id,
       name: u.name || "",
       email: u.email || "",
       phone: u.phone || "",
       role: u.role || "sales",
+      dealerTier: perms.dealerTier || "sub_dealer",
       password: "",
       active: typeof u.active === "boolean" ? u.active : true,
     });
     setShowPassword(focusPassword);
     setModalError("");
     setModalOpen(true);
+  };
+
+  const toggleDealerTier = async (u: R) => {
+    const perms = typeof u.permissions === "string" ? JSON.parse(u.permissions) : (u.permissions || {});
+    const currentTier = perms.dealerTier || "sub_dealer";
+    const nextTier = currentTier === "authorized" ? "sub_dealer" : "authorized";
+    const r = await fetch("/api/users", {
+      method: "PATCH",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ id: u.id, dealerTier: nextTier }),
+    });
+    const d = await r.json();
+    notice(r.ok ? `${u.name} tier switched to ${nextTier === "authorized" ? "Authorised Dealer" : "Sub Dealer"}` : (d.error || "Failed to switch tier"));
+    if (r.ok) reload();
   };
 
   const generatePassword = () => {
@@ -749,6 +1390,7 @@ function Users({
             email: form.email.toLowerCase().trim(),
             phone: form.phone?.trim() || undefined,
             role: form.role,
+            dealerTier: form.role === "dealer" ? form.dealerTier || "sub_dealer" : undefined,
             password: form.password,
             active: form.active,
           }),
@@ -765,6 +1407,7 @@ function Users({
           email: form.email.toLowerCase().trim(),
           phone: form.phone?.trim() || "",
           role: form.role,
+          dealerTier: form.role === "dealer" ? form.dealerTier || "sub_dealer" : undefined,
           active: form.active,
         };
         if (form.password) {
@@ -835,19 +1478,45 @@ function Users({
       <div className="settingsactions">
         <div>
           <b style={{ fontSize: "15px", color: "#0f172a" }}>
-            {users.length} Employee Accounts
+            {users.length} Staff & Dealer Accounts
           </b>
           <span style={{ fontSize: "12px", color: "#64748b" }}>
             {isAdmin
-              ? "Manage staff profiles, assign roles, update contact info, and set login passwords."
-              : "Company staff directory and team contact details."}
+              ? "Manage staff and dealer profiles, assign roles, update contact info, and set login passwords."
+              : "Company directory and team contact details."}
           </span>
         </div>
         {isAdmin && (
           <button className="primary" onClick={openAdd}>
-            ＋ Add employee
+            ＋ Add staff or dealer
           </button>
         )}
+      </div>
+
+      <div style={{ display: "flex", gap: "8px", margin: "14px 0" }}>
+        {[
+          ["all", `All Accounts (${users.length})`],
+          ["employees", `Employees (${users.filter((x) => x.role !== "dealer").length})`],
+          ["dealers", `Dealers (${users.filter((x) => x.role === "dealer").length})`],
+        ].map(([key, label]) => (
+          <button
+            key={key}
+            type="button"
+            onClick={() => setFilter(key as any)}
+            style={{
+              padding: "6px 14px",
+              borderRadius: "999px",
+              fontSize: "12px",
+              fontWeight: 600,
+              border: filter === key ? "1px solid #0284c7" : "1px solid #e2e8f0",
+              background: filter === key ? "#f0f9ff" : "#ffffff",
+              color: filter === key ? "#0284c7" : "#475569",
+              cursor: "pointer",
+            }}
+          >
+            {label}
+          </button>
+        ))}
       </div>
 
       <div className="settingstable">
@@ -859,7 +1528,13 @@ function Users({
           <span style={{ textAlign: "right" }}>Actions</span>
         </div>
 
-        {users.map((u) => {
+        {users
+          .filter((u) => {
+            if (filter === "employees") return u.role !== "dealer";
+            if (filter === "dealers") return u.role === "dealer";
+            return true;
+          })
+          .map((u) => {
           const style = roleStyle[u.role] || {
             bg: "#f1f5f9",
             color: "#475569",
@@ -902,22 +1577,47 @@ function Users({
               </span>
 
               <span>
-                <span
-                  style={{
-                    display: "inline-block",
-                    padding: "3px 10px",
-                    borderRadius: "999px",
-                    fontSize: "11px",
-                    fontWeight: 700,
-                    textTransform: "uppercase",
-                    letterSpacing: "0.5px",
-                    background: style.bg,
-                    color: style.color,
-                    border: `1px solid ${style.border}`,
-                  }}
-                >
-                  {u.role}
-                </span>
+                <div style={{ display: "flex", flexDirection: "column", gap: "4px", alignItems: "flex-start" }}>
+                  <span
+                    style={{
+                      display: "inline-block",
+                      padding: "3px 10px",
+                      borderRadius: "999px",
+                      fontSize: "11px",
+                      fontWeight: 700,
+                      textTransform: "uppercase",
+                      letterSpacing: "0.5px",
+                      background: style.bg,
+                      color: style.color,
+                      border: `1px solid ${style.border}`,
+                    }}
+                  >
+                    {u.role}
+                  </span>
+                  {u.role === "dealer" && (() => {
+                    const perms = typeof u.permissions === "string" ? JSON.parse(u.permissions) : (u.permissions || {});
+                    const tier = perms.dealerTier || "sub_dealer";
+                    const isAuth = tier === "authorized";
+                    return (
+                      <span
+                        style={{
+                          display: "inline-flex",
+                          alignItems: "center",
+                          gap: "3px",
+                          fontSize: "10.5px",
+                          fontWeight: 700,
+                          padding: "2px 8px",
+                          borderRadius: "4px",
+                          background: isAuth ? "#fef3c7" : "#e0f2fe",
+                          color: isAuth ? "#92400e" : "#0369a1",
+                          border: `1px solid ${isAuth ? "#fde68a" : "#bae6fd"}`,
+                        }}
+                      >
+                        {isAuth ? "★ Authorised (40% / 30%)" : "🏷️ Sub Dealer (20% / 25%)"}
+                      </span>
+                    );
+                  })()}
+                </div>
               </span>
 
               <span>
@@ -962,6 +1662,25 @@ function Users({
               >
                 {isAdmin ? (
                   <>
+                    {u.role === "dealer" && (
+                      <button
+                        type="button"
+                        onClick={() => toggleDealerTier(u)}
+                        title="Toggle dealer tier between Authorised Dealer and Sub Dealer"
+                        style={{
+                          padding: "6px 10px",
+                          fontSize: "12px",
+                          fontWeight: 600,
+                          borderRadius: "6px",
+                          border: "1px solid #f5d0fe",
+                          background: "#fdf4ff",
+                          color: "#86198f",
+                          cursor: "pointer",
+                        }}
+                      >
+                        ⚡ Switch Tier
+                      </button>
+                    )}
                     <button
                       type="button"
                       onClick={() => openEdit(u)}
@@ -1160,9 +1879,29 @@ function Users({
                     <option value="sales">Sales Executive</option>
                     <option value="crm">CRM / Customer Success</option>
                     <option value="technician">Field Technician / Engineer</option>
+                    <option value="dealer">Dealer / Channel Partner</option>
                     <option value="admin">Administrator (Full Access)</option>
                   </select>
                 </label>
+
+                {form.role === "dealer" && (
+                  <label className="wide" style={{ background: "#fdf4ff", padding: "12px 14px", borderRadius: "8px", border: "1px solid #f5d0fe" }}>
+                    <span style={{ color: "#86198f", fontWeight: 700 }}>Dealer Type & Discount Tier *</span>
+                    <select
+                      value={form.dealerTier || "sub_dealer"}
+                      onChange={(e) => setForm({ ...form, dealerTier: e.target.value })}
+                      style={{ marginTop: "6px" }}
+                    >
+                      <option value="authorized">🌟 Authorised Dealer (40% Category A, 30% Category B)</option>
+                      <option value="sub_dealer">🏷️ Sub Dealer (20% up to 2L, 25% over 2L)</option>
+                    </select>
+                    <small style={{ color: "#701a75", display: "block", marginTop: "4px" }}>
+                      {form.dealerTier === "authorized"
+                        ? "Authorised dealers receive 40% discount on Category A items and 30% discount on Category B items."
+                        : "Sub dealers receive 20% discount on orders up to ₹2,00,000 and 25% discount on orders exceeding ₹2,00,000."}
+                    </small>
+                  </label>
+                )}
 
                 <label style={{ display: "flex", flexDirection: "column", justifyContent: "center" }}>
                   <span>Account Status</span>

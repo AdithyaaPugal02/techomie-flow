@@ -1,5 +1,5 @@
 import { sqliteTable, text, integer, real } from "drizzle-orm/sqlite-core";
-export const users=sqliteTable("users",{id:text("id").primaryKey(),email:text("email").notNull().unique(),name:text("name").notNull(),phone:text("phone"),profileImage:text("profile_image"),notificationPreferences:text("notification_preferences",{mode:"json"}),permissions:text("permissions",{mode:"json"}),role:text("role",{enum:["admin","crm","sales","technician"]}).notNull(),passwordHash:text("password_hash").notNull(),passwordSalt:text("password_salt").notNull(),active:integer("active",{mode:"boolean"}).notNull().default(true),lastLogin:text("last_login"),createdAt:text("created_at").notNull()});
+export const users=sqliteTable("users",{id:text("id").primaryKey(),email:text("email").notNull().unique(),name:text("name").notNull(),phone:text("phone"),profileImage:text("profile_image"),notificationPreferences:text("notification_preferences",{mode:"json"}),permissions:text("permissions",{mode:"json"}),role:text("role",{enum:["admin","crm","sales","technician","dealer"]}).notNull(),passwordHash:text("password_hash").notNull(),passwordSalt:text("password_salt").notNull(),active:integer("active",{mode:"boolean"}).notNull().default(true),lastLogin:text("last_login"),createdAt:text("created_at").notNull()});
 export const sessions=sqliteTable("sessions",{id:text("id").primaryKey(),userId:text("user_id").notNull().references(()=>users.id),tokenHash:text("token_hash").notNull().unique(),expiresAt:text("expires_at").notNull(),createdAt:text("created_at").notNull()});
 export const customers=sqliteTable("customers",{id:integer("id").primaryKey({autoIncrement:true}),customerCode:text("customer_code").unique(),customerType:text("customer_type").notNull().default("Individual"),name:text("name").notNull(),displayName:text("display_name"),primaryContact:text("primary_contact"),phone:text("phone").notNull(),whatsapp:text("whatsapp"),email:text("email"),alternatePhone:text("alternate_phone"),gstin:text("gstin"),pan:text("pan"),billingAddress:text("billing_address"),city:text("city"),state:text("state").default("Tamil Nadu"),pincode:text("pincode"),country:text("country").default("India"),notes:text("notes"),tags:text("tags",{mode:"json"}),status:text("status").default("Prospect"),assignedTo:text("assigned_to").references(()=>users.id),leadSource:text("lead_source"),archived:integer("archived",{mode:"boolean"}).notNull().default(false),createdAt:text("created_at").notNull()});
 export const sites=sqliteTable("sites",{id:integer("id").primaryKey({autoIncrement:true}),customerId:integer("customer_id").notNull().references(()=>customers.id),name:text("name").notNull(),address:text("address").notNull(),buildingType:text("building_type")});
@@ -255,3 +255,182 @@ export const attendanceHolidays = sqliteTable("attendance_holidays", {
   description: text("description"),
   createdAt: text("created_at").notNull(),
 });
+
+// Technical Knowledge Base Tables
+export const kbDeviceCategories = sqliteTable("kb_device_categories", {
+  id: text("id").primaryKey(),
+  name: text("name").notNull().unique(),
+  slug: text("slug").notNull().unique(),
+  description: text("description"),
+  icon: text("icon"),
+  sortOrder: integer("sort_order").default(0),
+  active: integer("active", { mode: "boolean" }).default(true),
+  createdAt: text("created_at").notNull(),
+  updatedAt: text("updated_at").notNull(),
+});
+
+export const kbDevices = sqliteTable("kb_devices", {
+  id: text("id").primaryKey(),
+  categoryId: text("category_id").notNull().references(() => kbDeviceCategories.id),
+  categoryName: text("category_name").notNull(),
+  name: text("name").notNull(),
+  modelNumber: text("model_number").notNull(),
+  manufacturer: text("manufacturer").notNull().default("Techomie"),
+  imageUrl: text("image_url"),
+  description: text("description"),
+  specifications: text("specifications"),
+  safetyPrecautions: text("safety_precautions"),
+  connectionDetails: text("connection_details"),
+  pdfManualUrl: text("pdf_manual_url"),
+  pdfManualName: text("pdf_manual_name"),
+  wiringDiagramUrl: text("wiring_diagram_url"),
+  wiringDiagramName: text("wiring_diagram_name"),
+  qrCodeData: text("qr_code_data"),
+  status: text("status").notNull().default("Active"),
+  createdBy: text("created_by").references(() => users.id),
+  createdAt: text("created_at").notNull(),
+  updatedAt: text("updated_at").notNull(),
+});
+
+export const kbInstallationGuides = sqliteTable("kb_installation_guides", {
+  id: text("id").primaryKey(),
+  deviceId: text("device_id").references(() => kbDevices.id),
+  deviceCategory: text("device_category").notNull(),
+  deviceModel: text("device_model").notNull(),
+  title: text("title").notNull(),
+  estimatedTimeMinutes: integer("estimated_time_minutes").default(30),
+  requiredTools: text("required_tools"),
+  requiredMaterials: text("required_materials"),
+  prerequisites: text("prerequisites"),
+  safetyPrecautions: text("safety_precautions"),
+  wiringDiagramUrl: text("wiring_diagram_url"),
+  configurationInstructions: text("configuration_instructions"),
+  appPairingProcedure: text("app_pairing_procedure"),
+  commonMistakes: text("common_mistakes"),
+  handoverProcedure: text("handover_procedure"),
+  testingChecklist: text("testing_checklist"),
+  version: integer("version").default(1),
+  published: integer("published", { mode: "boolean" }).default(true),
+  createdBy: text("created_by").references(() => users.id),
+  createdAt: text("created_at").notNull(),
+  updatedAt: text("updated_at").notNull(),
+});
+
+export const kbInstallationSteps = sqliteTable("kb_installation_steps", {
+  id: text("id").primaryKey(),
+  guideId: text("guide_id").notNull().references(() => kbInstallationGuides.id),
+  stepNumber: integer("step_number").notNull(),
+  title: text("title").notNull(),
+  instructions: text("instructions").notNull(),
+  imageUrl: text("image_url"),
+  videoUrl: text("video_url"),
+  importantNotes: text("important_notes"),
+  warningMessage: text("warning_message"),
+  sortOrder: integer("sort_order").notNull(),
+});
+
+export const kbTroubleshootingArticles = sqliteTable("kb_troubleshooting_articles", {
+  id: text("id").primaryKey(),
+  deviceId: text("device_id").references(() => kbDevices.id),
+  deviceCategory: text("device_category").notNull(),
+  deviceModel: text("device_model").notNull(),
+  title: text("title").notNull(),
+  symptoms: text("symptoms").notNull(),
+  possibleCauses: text("possible_causes").notNull(),
+  diagnosticProcedure: text("diagnostic_procedure").notNull(),
+  solution: text("solution").notNull(),
+  requiredTools: text("required_tools"),
+  precautions: text("precautions"),
+  referenceImageUrl: text("reference_image_url"),
+  escalationInstructions: text("escalation_instructions"),
+  severity: text("severity").notNull().default("Medium"),
+  errorCodes: text("error_codes"),
+  tags: text("tags"),
+  published: integer("published", { mode: "boolean" }).default(true),
+  views: integer("views").default(0),
+  helpfulCount: integer("helpful_count").default(0),
+  notHelpfulCount: integer("not_helpful_count").default(0),
+  submissionId: text("submission_id"),
+  createdBy: text("created_by").references(() => users.id),
+  createdAt: text("created_at").notNull(),
+  updatedAt: text("updated_at").notNull(),
+});
+
+export const kbSubmissions = sqliteTable("kb_submissions", {
+  id: text("id").primaryKey(),
+  employeeId: text("employee_id").notNull().references(() => users.id),
+  employeeName: text("employee_name").notNull(),
+  title: text("title").notNull(),
+  deviceCategory: text("device_category").notNull(),
+  deviceModel: text("device_model").notNull(),
+  deviceId: text("device_id").references(() => kbDevices.id),
+  projectCustomerRef: text("project_customer_ref"),
+  problemDescription: text("problem_description").notNull(),
+  symptoms: text("symptoms").notNull(),
+  possibleCause: text("possible_cause"),
+  troubleshootingSteps: text("troubleshooting_steps"),
+  finalSolution: text("final_solution").notNull(),
+  toolsMaterials: text("tools_materials"),
+  mediaUrls: text("media_urls"),
+  additionalNotes: text("additional_notes"),
+  status: text("status").notNull().default("Submitted"),
+  adminNotes: text("admin_notes"),
+  rejectionReason: text("rejection_reason"),
+  reviewedBy: text("reviewed_by").references(() => users.id),
+  reviewedAt: text("reviewed_at"),
+  publishedArticleId: text("published_article_id"),
+  createdAt: text("created_at").notNull(),
+  updatedAt: text("updated_at").notNull(),
+});
+
+export const kbFeedback = sqliteTable("kb_feedback", {
+  id: text("id").primaryKey(),
+  articleType: text("article_type").notNull(),
+  articleId: text("article_id").notNull(),
+  articleTitle: text("article_title").notNull(),
+  isHelpful: integer("is_helpful", { mode: "boolean" }).notNull(),
+  feedbackText: text("feedback_text"),
+  submittedBy: text("submitted_by").notNull().references(() => users.id),
+  submittedByName: text("submitted_by_name").notNull(),
+  reviewedByAdmin: integer("reviewed_by_admin", { mode: "boolean" }).default(false),
+  createdAt: text("created_at").notNull(),
+});
+
+export const kbAuditLogs = sqliteTable("kb_audit_logs", {
+  id: text("id").primaryKey(),
+  entityType: text("entity_type").notNull(),
+  entityId: text("entity_id").notNull(),
+  action: text("action").notNull(),
+  userId: text("user_id").notNull().references(() => users.id),
+  userName: text("user_name").notNull(),
+  details: text("details"),
+  createdAt: text("created_at").notNull(),
+});
+
+export const kbGuideVersions = sqliteTable("kb_guide_versions", {
+  id: text("id").primaryKey(),
+  guideId: text("guide_id").notNull().references(() => kbInstallationGuides.id),
+  versionNumber: integer("version_number").notNull(),
+  title: text("title").notNull(),
+  contentSnapshot: text("content_snapshot").notNull(),
+  changedBy: text("changed_by").notNull().references(() => users.id),
+  changeSummary: text("change_summary"),
+  createdAt: text("created_at").notNull(),
+});
+
+export const dealerInvoiceSequences = sqliteTable("dealer_invoice_sequences", {
+  dealerId: text("dealer_id").notNull().references(() => users.id),
+  financialYear: text("financial_year").notNull(),
+  lastNumber: integer("last_number").notNull().default(0),
+  updatedAt: text("updated_at").notNull(),
+});
+
+export const dealerPriceOverrides = sqliteTable("dealer_price_overrides", {
+  id: text("id").primaryKey(),
+  dealerId: text("dealer_id").notNull().references(() => users.id),
+  variantId: text("variant_id").notNull(),
+  overridePrice: real("override_price").notNull(),
+  notes: text("notes"),
+  updatedAt: text("updated_at").notNull(),
+});
+

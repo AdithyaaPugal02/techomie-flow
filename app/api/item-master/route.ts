@@ -1,5 +1,9 @@
 import { env } from "cloudflare:workers";
 import { requireUser } from "../../../lib/auth";
+import {
+  sanitizeProductForDealer,
+  sanitizeTextForCustomerAndDealer,
+} from "../../../lib/dealer-pricing";
 /* eslint-disable @typescript-eslint/no-explicit-any */
 
 type R = Record<string, any>;
@@ -22,7 +26,8 @@ export async function GET(req: Request) {
     }
     if (view === "quotation") {
       const q = `%${(url.searchParams.get("q") || "").trim().toLowerCase()}%`;
-      const items = (await env.DB.prepare("SELECT b.id product_id,v.id variant_id,b.customer_name name,COALESCE(v.customer_name,b.customer_name) variant_name,v.internal_item_id sku,b.series,c.name category,s.name subcategory,br.name brand,b.description short_description,b.description,v.selling_price,v.technology,v.material,v.finish,b.unit,COALESCE(t.gst_rate,18) tax_rate,t.hsn_sac hsn,w.customer_text warranty,MAX(CASE WHEN m.customer_approved=1 THEN m.file_key END) image_key,json_object('technology',v.technology,'material',v.material,'finish',v.finish,'module',pc.module_size,'layoutCode',pc.layout_code) attributes FROM base_products b JOIN sellable_variants v ON v.base_product_id=b.id LEFT JOIN product_configurations pc ON pc.id=v.configuration_id LEFT JOIN item_categories c ON c.id=b.category_id LEFT JOIN item_subcategories s ON s.id=b.subcategory_id LEFT JOIN item_brands br ON br.id=b.customer_brand_id LEFT JOIN item_tax_codes t ON t.id=COALESCE(v.tax_code_id,b.tax_code_id) LEFT JOIN warranty_templates w ON w.id=COALESCE(v.warranty_template_id,b.warranty_template_id) LEFT JOIN product_media m ON m.base_product_id=b.id OR m.variant_id=v.id WHERE b.active=1 AND v.active=1 AND (LOWER(b.customer_name) LIKE ? OR LOWER(v.internal_item_id) LIKE ? OR LOWER(COALESCE(v.technology,'')) LIKE ?) GROUP BY v.id ORDER BY b.customer_name,v.technology,v.material LIMIT 100").bind(q, q, q).all()).results;
+      const rawItems = (await env.DB.prepare("SELECT b.id product_id,v.id variant_id,b.customer_name name,COALESCE(v.customer_name,b.customer_name) variant_name,v.internal_item_id sku,b.series,c.name category,s.name subcategory,br.name brand,b.description short_description,b.description,v.selling_price,v.technology,v.material,v.finish,b.unit,COALESCE(t.gst_rate,18) tax_rate,t.hsn_sac hsn,w.customer_text warranty,MAX(CASE WHEN m.customer_approved=1 THEN m.file_key END) image_key,json_object('technology',v.technology,'material',v.material,'finish',v.finish,'module',pc.module_size,'layoutCode',pc.layout_code) attributes FROM base_products b JOIN sellable_variants v ON v.base_product_id=b.id LEFT JOIN product_configurations pc ON pc.id=v.configuration_id LEFT JOIN item_categories c ON c.id=b.category_id LEFT JOIN item_subcategories s ON s.id=b.subcategory_id LEFT JOIN item_brands br ON br.id=b.customer_brand_id LEFT JOIN item_tax_codes t ON t.id=COALESCE(v.tax_code_id,b.tax_code_id) LEFT JOIN warranty_templates w ON w.id=COALESCE(v.warranty_template_id,b.warranty_template_id) LEFT JOIN product_media m ON m.base_product_id=b.id OR m.variant_id=v.id WHERE b.active=1 AND v.active=1 AND (LOWER(b.customer_name) LIKE ? OR LOWER(v.internal_item_id) LIKE ? OR LOWER(COALESCE(v.technology,'')) LIKE ?) GROUP BY v.id ORDER BY b.customer_name,v.technology,v.material LIMIT 100").bind(q, q, q).all()).results;
+      const items = user.role === "dealer" ? rawItems.map((it: any) => sanitizeProductForDealer(it)) : rawItems;
       return Response.json({ items });
     }
     if (id) {

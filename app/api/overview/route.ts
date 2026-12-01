@@ -10,23 +10,45 @@ const sum=(rows:Row[],key:string)=>rows.reduce((a,r)=>a+n(r[key]),0);
 const first=(...values:unknown[])=>values.find(Boolean)||"";
 
 export async function GET(req:Request){try{const user=await requireUser(),u=new URL(req.url),period=u.searchParams.get("period")||"today",dates=range(period,u.searchParams.get("from"),u.searchParams.get("to")),employee=u.searchParams.get("employee")||"",city=s(u.searchParams.get("city")),source=s(u.searchParams.get("source")),category=s(u.searchParams.get("category")),query=s(u.searchParams.get("q")),admin=user.role==="admin",scope=employee||"",today=day(new Date()),three=day(new Date(Date.now()+3*86400000)),monthStart=today.slice(0,7)+"-01";
- const all=async(sql:string)=>(await env.DB.prepare(sql).all<Row>()).results;
+ const all=async(sql:string,params:unknown[]=[])=>(await env.DB.prepare(sql).bind(...params).all<Row>()).results;
+
+ let quotesSql = "SELECT q.*,c.name customer_name,c.phone,c.lead_source,s.name site_name,s.address site_address FROM quotations q LEFT JOIN customers c ON c.id=q.customer_id LEFT JOIN customer_sites s ON s.id=q.site_id ORDER BY q.created_at DESC LIMIT 1000";
+ let quotesParams: unknown[] = [];
+ let invoicesSql = "SELECT i.*,c.name customer_name,c.phone FROM tax_invoices i LEFT JOIN customers c ON c.id=i.customer_id ORDER BY i.created_at DESC LIMIT 1000";
+ let invoicesParams: unknown[] = [];
+ let invoicePaymentsSql = "SELECT p.*,i.created_by invoice_owner FROM invoice_payments p JOIN tax_invoices i ON i.id=p.invoice_id ORDER BY p.date DESC LIMIT 1000";
+ let invoicePaymentsParams: unknown[] = [];
+
+ if (user.role === "dealer") {
+  quotesSql = "SELECT q.*,c.name customer_name,c.phone,c.lead_source,s.name site_name,s.address site_address FROM quotations q LEFT JOIN customers c ON c.id=q.customer_id LEFT JOIN customer_sites s ON s.id=q.site_id WHERE (q.created_by=? OR q.sales_id=?) ORDER BY q.created_at DESC LIMIT 1000";
+  quotesParams = [user.id, user.id];
+  invoicesSql = "SELECT i.*,c.name customer_name,c.phone FROM tax_invoices i LEFT JOIN customers c ON c.id=i.customer_id WHERE (i.created_by=? OR i.quotation_id IN (SELECT id FROM quotations WHERE created_by=? OR sales_id=?)) ORDER BY i.created_at DESC LIMIT 1000";
+  invoicesParams = [user.id, user.id, user.id];
+  invoicePaymentsSql = "SELECT p.*,i.created_by invoice_owner FROM invoice_payments p JOIN tax_invoices i ON i.id=p.invoice_id WHERE (i.created_by=? OR i.quotation_id IN (SELECT id FROM quotations WHERE created_by=? OR sales_id=?)) ORDER BY p.date DESC LIMIT 1000";
+  invoicePaymentsParams = [user.id, user.id, user.id];
+ } else if (user.role !== "admin") {
+  // Non-admin internal staff should not see dealer quotes or invoices
+  quotesSql = "SELECT q.*,c.name customer_name,c.phone,c.lead_source,s.name site_name,s.address site_address FROM quotations q LEFT JOIN customers c ON c.id=q.customer_id LEFT JOIN customer_sites s ON s.id=q.site_id WHERE (q.created_by NOT IN (SELECT id FROM users WHERE role='dealer') AND (q.sales_id IS NULL OR q.sales_id NOT IN (SELECT id FROM users WHERE role='dealer'))) ORDER BY q.created_at DESC LIMIT 1000";
+  invoicesSql = "SELECT i.*,c.name customer_name,c.phone FROM tax_invoices i LEFT JOIN customers c ON c.id=i.customer_id WHERE (i.created_by NOT IN (SELECT id FROM users WHERE role='dealer') AND (i.quotation_id IS NULL OR i.quotation_id NOT IN (SELECT id FROM quotations WHERE created_by IN (SELECT id FROM users WHERE role='dealer') OR sales_id IN (SELECT id FROM users WHERE role='dealer')))) ORDER BY i.created_at DESC LIMIT 1000";
+  invoicePaymentsSql = "SELECT p.*,i.created_by invoice_owner FROM invoice_payments p JOIN tax_invoices i ON i.id=p.invoice_id WHERE (i.created_by NOT IN (SELECT id FROM users WHERE role='dealer') AND (i.quotation_id IS NULL OR i.quotation_id NOT IN (SELECT id FROM quotations WHERE created_by IN (SELECT id FROM users WHERE role='dealer') OR sales_id IN (SELECT id FROM users WHERE role='dealer')))) ORDER BY p.date DESC LIMIT 1000";
+ }
+
  const [users,leads,quotes,invoices,projects,materials,payments,invoicePayments,expenses,tasks,service,amc,warranties,activities,audit]=await Promise.all([
-  all("SELECT id,name,role FROM users WHERE active=1 ORDER BY name"),
-  all("SELECT * FROM leads WHERE archived=0 ORDER BY created_at DESC LIMIT 1000"),
-  all("SELECT q.*,c.name customer_name,c.phone,c.lead_source,s.name site_name,s.address site_address FROM quotations q LEFT JOIN customers c ON c.id=q.customer_id LEFT JOIN customer_sites s ON s.id=q.site_id ORDER BY q.created_at DESC LIMIT 1000"),
-  all("SELECT i.*,c.name customer_name,c.phone FROM tax_invoices i LEFT JOIN customers c ON c.id=i.customer_id ORDER BY i.created_at DESC LIMIT 1000"),
-  all("SELECT p.*,c.name customer_name,c.phone,cs.name site_name,cs.city,cs.address site_address,u.name manager_name FROM projects p JOIN customers c ON c.id=p.customer_id LEFT JOIN customer_sites cs ON cs.id=p.site_id LEFT JOIN users u ON u.id=p.manager_id WHERE p.archived=0 ORDER BY p.updated_at DESC LIMIT 1000"),
-  all("SELECT m.*,p.manager_id,p.title project_title,c.name customer_name,cs.name site_name FROM project_materials m JOIN projects p ON p.id=m.project_id JOIN customers c ON c.id=p.customer_id LEFT JOIN customer_sites cs ON cs.id=p.site_id ORDER BY m.updated_at DESC LIMIT 1000"),
-  all("SELECT p.*,pr.manager_id,pr.title project_title FROM payments p LEFT JOIN projects pr ON pr.id=p.project_id WHERE p.archived=0 ORDER BY p.date DESC LIMIT 1000"),
-  all("SELECT p.*,i.created_by invoice_owner FROM invoice_payments p JOIN tax_invoices i ON i.id=p.invoice_id ORDER BY p.date DESC LIMIT 1000"),
+  user.role === "dealer" ? all("SELECT id,name,role FROM users WHERE id=?", [user.id]) : all("SELECT id,name,role FROM users WHERE active=1 AND role != 'dealer' ORDER BY name"),
+  user.role === "dealer" ? Promise.resolve([]) : all("SELECT * FROM leads WHERE archived=0 ORDER BY created_at DESC LIMIT 1000"),
+  all(quotesSql, quotesParams),
+  all(invoicesSql, invoicesParams),
+  user.role === "dealer" ? Promise.resolve([]) : all("SELECT p.*,c.name customer_name,c.phone,cs.name site_name,cs.city,cs.address site_address,u.name manager_name FROM projects p JOIN customers c ON c.id=p.customer_id LEFT JOIN customer_sites cs ON cs.id=p.site_id LEFT JOIN users u ON u.id=p.manager_id WHERE p.archived=0 ORDER BY p.updated_at DESC LIMIT 1000"),
+  user.role === "dealer" ? Promise.resolve([]) : all("SELECT m.*,p.manager_id,p.title project_title,c.name customer_name,cs.name site_name FROM project_materials m JOIN projects p ON p.id=m.project_id JOIN customers c ON c.id=p.customer_id LEFT JOIN customer_sites cs ON cs.id=p.site_id ORDER BY m.updated_at DESC LIMIT 1000"),
+  user.role === "dealer" ? Promise.resolve([]) : all("SELECT p.*,pr.manager_id,pr.title project_title FROM payments p LEFT JOIN projects pr ON pr.id=p.project_id WHERE p.archived=0 ORDER BY p.date DESC LIMIT 1000"),
+  all(invoicePaymentsSql, invoicePaymentsParams),
   admin?all("SELECT * FROM expenses WHERE archived=0 ORDER BY date DESC LIMIT 1000"):Promise.resolve([]),
-  all("SELECT t.*,p.manager_id,p.title project_title,c.name customer_name FROM project_tasks t JOIN projects p ON p.id=t.project_id JOIN customers c ON c.id=p.customer_id ORDER BY t.created_at DESC LIMIT 1000"),
-  all("SELECT st.*,c.name customer_name,cs.name site_name FROM service_tickets st JOIN customers c ON c.id=st.customer_id LEFT JOIN customer_sites cs ON cs.id=st.site_id WHERE st.archived=0 ORDER BY st.updated_at DESC LIMIT 1000"),
-  all("SELECT a.*,c.name customer_name FROM amc_contracts a JOIN customers c ON c.id=a.customer_id ORDER BY a.end_date LIMIT 500"),
-  all("SELECT w.*,c.name customer_name FROM warranties w JOIN customers c ON c.id=w.customer_id ORDER BY w.service_end LIMIT 500"),
-  all("SELECT * FROM activities ORDER BY created_at DESC LIMIT 1000"),
-  all("SELECT a.*,u.name user_name FROM audit_log a LEFT JOIN users u ON u.id=a.user_id ORDER BY a.created_at DESC LIMIT 80")
+  user.role === "dealer" ? Promise.resolve([]) : all("SELECT t.*,p.manager_id,p.title project_title,c.name customer_name FROM project_tasks t JOIN projects p ON p.id=t.project_id JOIN customers c ON c.id=p.customer_id ORDER BY t.created_at DESC LIMIT 1000"),
+  user.role === "dealer" ? Promise.resolve([]) : all("SELECT st.*,c.name customer_name,cs.name site_name FROM service_tickets st JOIN customers c ON c.id=st.customer_id LEFT JOIN customer_sites cs ON cs.id=st.site_id WHERE st.archived=0 ORDER BY st.updated_at DESC LIMIT 1000"),
+  user.role === "dealer" ? Promise.resolve([]) : all("SELECT a.*,c.name customer_name FROM amc_contracts a JOIN customers c ON c.id=a.customer_id ORDER BY a.end_date LIMIT 500"),
+  user.role === "dealer" ? Promise.resolve([]) : all("SELECT w.*,c.name customer_name FROM warranties w JOIN customers c ON c.id=w.customer_id ORDER BY w.service_end LIMIT 500"),
+  user.role === "dealer" ? Promise.resolve([]) : all("SELECT * FROM activities ORDER BY created_at DESC LIMIT 1000"),
+  user.role === "dealer" ? Promise.resolve([]) : all("SELECT a.*,u.name user_name FROM audit_log a LEFT JOIN users u ON u.id=a.user_id ORDER BY a.created_at DESC LIMIT 80")
  ]);
  const matches=(r:Row)=>{if(query&&!Object.values(r).some(v=>s(v).includes(query)))return false;if(city&&!s(first(r.city,r.site_address,r.address)).includes(city))return false;if(source&&!s(first(r.source,r.lead_source)).includes(source))return false;if(category&&!s(first(r.requirement,r.title,r.project_title,r.category)).includes(category))return false;return true};
  const assigned=(r:Row)=>!scope||[r.assigned_to,r.created_by,r.manager_id,r.received_by,r.invoice_owner].some(v=>String(v||"")===scope);

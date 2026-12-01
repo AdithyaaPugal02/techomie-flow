@@ -217,6 +217,7 @@ export default function InvoiceModule({ rooms, details, focusId, role }: Props) 
 
   const [draft, setDraft] = useState({
     customerId: "",
+    quotationId: "",
     invoiceDate: today(),
     dueDate: later(15),
     billingAddress: "",
@@ -312,6 +313,7 @@ export default function InvoiceModule({ rooms, details, focusId, role }: Props) 
 
   const chooseQuotation = async (quoteId: string) => {
     setSelectedQuoteId(quoteId);
+    setDraft((d) => ({ ...d, quotationId: quoteId || "" }));
     if (!quoteId) {
       setInvoiceRooms(structuredClone(rooms));
       return;
@@ -393,7 +395,7 @@ export default function InvoiceModule({ rooms, details, focusId, role }: Props) 
     if (focusId) openInvoice(focusId);
     if (typeof window !== "undefined") {
       const p = new URLSearchParams(window.location.search);
-      if (p.get("create") === "1" || p.get("quoteId")) {
+      if (p.get("create") === "1" || p.get("quoteId") || focusId === "new") {
         setShowDraft(true);
         if (p.get("quoteId")) {
           chooseQuotation(p.get("quoteId")!);
@@ -464,6 +466,7 @@ export default function InvoiceModule({ rooms, details, focusId, role }: Props) 
         headers: { "content-type": "application/json" },
         body: JSON.stringify({
           ...draft,
+          quotationId: selectedQuoteId ? Number(selectedQuoteId) : (draft.quotationId ? Number(draft.quotationId) : null),
           billingAddress: effectiveBilling,
           shippingAddress: effectiveShipping,
           customerId: Number(draft.customerId),
@@ -641,6 +644,52 @@ export default function InvoiceModule({ rooms, details, focusId, role }: Props) 
       return (await worker.outputPdf("blob")) as Blob;
     } finally {
       el?.classList.remove("pdfexporting");
+    }
+  };
+  const sharePdf = async () => {
+    if (!selected) return;
+    setBusy(true);
+    try {
+      const snapObj = (() => {
+        try {
+          if (typeof (selected as any).company_snapshot === "string") return JSON.parse((selected as any).company_snapshot);
+          if (typeof (selected as any).company_snapshot === "object" && (selected as any).company_snapshot) return (selected as any).company_snapshot;
+        } catch {}
+        return null;
+      })();
+      const compName = snapObj?.displayName || snapObj?.legalName || "Techomie Smart Devices";
+
+      const blob = await generatePdf(false);
+      const docName = selected.number
+        ? `Tax-Invoice-${selected.number}`
+        : `Draft-Invoice-${selected.id.slice(0, 8)}`;
+      const fileName = `${docName}.pdf`.replaceAll("/", "-");
+
+      if (
+        blob &&
+        typeof navigator !== "undefined" &&
+        navigator.canShare &&
+        navigator.canShare({ files: [new File([blob], fileName, { type: "application/pdf" })] })
+      ) {
+        const file = new File([blob], fileName, { type: "application/pdf" });
+        await navigator.share({
+          files: [file],
+          title: `Invoice ${selected.number || ""}`,
+          text: `Invoice from ${compName} - Total: ${money(selected.grand_total)}`,
+        });
+        setMessage("Invoice shared successfully");
+      } else {
+        const text = encodeURIComponent(
+          `Hello, here are your invoice details from ${compName}:\nInvoice: ${selected.number || "Draft"}\nCustomer: ${selected.customer_name || ""}\nTotal: ${money(selected.grand_total)}\nDue Date: ${selected.due_date || ""}`
+        );
+        window.open(`https://api.whatsapp.com/send?text=${text}`, "_blank");
+      }
+    } catch (e: any) {
+      if (e?.name !== "AbortError") {
+        setMessage(e?.message || "Unable to share invoice");
+      }
+    } finally {
+      setBusy(false);
     }
   };
   const finalise = async () => {
@@ -821,7 +870,7 @@ export default function InvoiceModule({ rooms, details, focusId, role }: Props) 
           <button onClick={() => setMessage("")}>×</button>
         </div>
       )}
-      <div className={`invoiceworkspace ${!showList ? "register-collapsed" : ""}`}>
+      <div className={`invoiceworkspace ${!showList ? "register-collapsed" : ""} ${selected ? "has-selected" : ""}`}>
         <aside className="invoiceregister">
           <div className="registerhead">
             <b>Invoice register</b>
@@ -884,7 +933,7 @@ export default function InvoiceModule({ rooms, details, focusId, role }: Props) 
                       ✏ Edit
                     </button>
                   )}
-                  {role === "admin" && (
+                  {(role === "admin" || (role === "dealer" && i.status === "Draft")) && (
                     <button
                       type="button"
                       className="invdelbtn"
@@ -905,6 +954,16 @@ export default function InvoiceModule({ rooms, details, focusId, role }: Props) 
         <section className="invoiceviewer">
           {selected ? (
             <>
+              <div className="mobileinvoicenav">
+                <button
+                  type="button"
+                  className="mobilebackbtn"
+                  onClick={() => setSelected(null)}
+                >
+                  ← Back to Invoices
+                </button>
+                <span className="mobilenum">{selected.number || "Draft Invoice"}</span>
+              </div>
               <div className="invoiceactionbar">
                 <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>
                   <button
@@ -992,6 +1051,27 @@ export default function InvoiceModule({ rooms, details, focusId, role }: Props) 
                   <button onClick={() => generatePdf(true)}>
                     Download PDF
                   </button>
+                  <button
+                    type="button"
+                    className="sharepdfbtn"
+                    onClick={sharePdf}
+                    style={{
+                      background: "#16a34a",
+                      color: "#ffffff",
+                      border: "none",
+                      borderRadius: "8px",
+                      padding: "8px 12px",
+                      fontSize: "12px",
+                      fontWeight: 700,
+                      cursor: "pointer",
+                      display: "inline-flex",
+                      alignItems: "center",
+                      gap: "5px",
+                    }}
+                    title="Share Invoice PDF or Details via WhatsApp / Native Share"
+                  >
+                    📤 Share / WhatsApp
+                  </button>
                     {selected.pdf_key && (
                       <button
                         onClick={() =>
@@ -1004,7 +1084,7 @@ export default function InvoiceModule({ rooms, details, focusId, role }: Props) 
                         Open archived PDF
                       </button>
                     )}
-                    {role === "admin" && (
+                    {(role === "admin" || (role === "dealer" && selected.status === "Draft")) && (
                       <button
                         style={{ background: "#fee2e2", color: "#dc2626", borderColor: "#fca5a5" }}
                         onClick={() => deleteInvoice()}
@@ -2040,6 +2120,41 @@ function InvoicePaper({ invoice: i, branding, zoom = "fit" }: { invoice: Invoice
       fontFamily: branding.pdfFont || "Inter, -apple-system, BlinkMacSystemFont, sans-serif",
     } as CSSProperties;
 
+  const companyInfo = (() => {
+    try {
+      if (typeof (i as any).company_snapshot === "string") return JSON.parse((i as any).company_snapshot);
+      if (typeof (i as any).company_snapshot === "object" && (i as any).company_snapshot) return (i as any).company_snapshot;
+    } catch {}
+    return null;
+  })();
+
+  const bankInfo = (() => {
+    try {
+      if (typeof (i as any).bank_details === "string") return JSON.parse((i as any).bank_details);
+      if (typeof (i as any).bank_details === "object" && (i as any).bank_details) return (i as any).bank_details;
+    } catch {}
+    return null;
+  })();
+
+  const companyName = companyInfo?.displayName || companyInfo?.name || companyInfo?.legalName || branding.header || "TECHOMIE SMART DEVICES";
+  const companyAddress = companyInfo?.address || "356/2, Church Rd, Sri Murugan Nagar, Phase II, Cheran ma Nagar, COIMBATORE Tamil Nadu 641048, India";
+  const companyPhone = companyInfo?.phone || "07598883121";
+  const companyEmail = companyInfo?.email || "info.techomie@gmail.com";
+  const companyWebsite = companyInfo?.website || "https://www.techomie.com/";
+  const companyGstin = companyInfo?.gstin || "33GIMPP4721H1Z2";
+  const companyStateCode = companyInfo?.stateCode || "33";
+  const companyState = companyInfo?.state || "Tamil Nadu";
+  const companyLogo = companyInfo?.logoUrl || "/techomie-logo.jpg";
+
+  const primaryBank = bankInfo?.primary || bankInfo;
+  const bankAccName = primaryBank?.accountHolder || companyInfo?.bankAccountHolder || companyName;
+  const bankName = primaryBank?.bankName || companyInfo?.bankName || "Bank of India";
+  const bankAccNo = primaryBank?.accountNumber || companyInfo?.bankAccount || "824320110000389";
+  const bankIfsc = primaryBank?.ifsc || companyInfo?.bankIfsc || "BKID0008243";
+  const bankBranch = primaryBank?.branch || companyInfo?.bankBranch || "Peelamedu, Coimbatore";
+  const bankAccType = primaryBank?.accountType || "Current Account";
+  const bankUpi = primaryBank?.upiId || companyInfo?.upiId || "7598883121@ybl";
+
   const isPaid = Number(i.balance || 0) <= 0 && Number(i.paid || 0) > 0;
   const isPartial = Number(i.paid || 0) > 0 && Number(i.balance || 0) > 0;
   const statusLabel =
@@ -2068,20 +2183,17 @@ function InvoicePaper({ invoice: i, branding, zoom = "fit" }: { invoice: Invoice
       {/* Top Brand & Title Bar */}
       <div className="invpaperhead">
         <div className="paperbrand">
-          <img src="/techomie-logo.jpg" alt="Techomie" />
+          <img src={companyLogo} alt={companyName} onError={(e) => { (e.currentTarget as HTMLImageElement).src = "/techomie-logo.jpg"; }} />
           <div>
-            <b>{branding.header || "TECHOMIE SMART DEVICES"}</b>
-            <span>
-              356/2, Church Rd, Sri Murugan Nagar, Phase II, Cheran ma Nagar,
-              COIMBATORE Tamil Nadu 641048, India
-            </span>
+            <b>{companyName}</b>
+            <span>{companyAddress}</span>
             <span style={{ display: "block", fontSize: "10px", color: "#64748b", marginTop: "2px" }}>
-              Ph: 07598883121 · info.techomie@gmail.com · https://www.techomie.com/
+              Ph: {companyPhone} · {companyEmail} {companyWebsite ? `· ${companyWebsite}` : ""}
             </span>
             <div className="gstinbadge">
-              <small>GSTIN:</small> <strong>33GIMPP4721H1Z2</strong>
+              <small>GSTIN:</small> <strong>{companyGstin || "Unregistered"}</strong>
               <small style={{ marginLeft: "10px" }}>STATE CODE:</small>{" "}
-              <strong>33 (Tamil Nadu)</strong>
+              <strong>{companyStateCode} ({companyState})</strong>
             </div>
           </div>
         </div>
@@ -2157,6 +2269,18 @@ function InvoicePaper({ invoice: i, branding, zoom = "fit" }: { invoice: Invoice
       {/* Fixed Mathematical HTML Line Items Table */}
       <div className="invtablewrap">
         <table className="invoicetable">
+          <colgroup>
+            <col style={{ width: "24px" }} />
+            <col style={{ width: "auto" }} />
+            <col style={{ width: "52px" }} />
+            <col style={{ width: "36px" }} />
+            <col style={{ width: "34px" }} />
+            <col style={{ width: "66px" }} />
+            <col style={{ width: "42px" }} />
+            <col style={{ width: "72px" }} />
+            <col style={{ width: "44px" }} />
+            <col style={{ width: "78px" }} />
+          </colgroup>
           <thead>
             <tr>
               <th style={{ width: "24px", textAlign: "center" }}>#</th>
@@ -2236,31 +2360,33 @@ function InvoicePaper({ invoice: i, branding, zoom = "fit" }: { invoice: Invoice
             <div className="invbanktitle">BANK PAYMENT DETAILS</div>
             <div className="invbankgrid">
               <div>
-                <span>Account Name:</span> <b>Techomie Smart Devices</b>
+                <span>Account Name:</span> <b>{bankAccName}</b>
               </div>
               <div>
-                <span>Bank:</span> <b>Bank of India</b>
+                <span>Bank:</span> <b>{bankName}</b>
               </div>
               <div>
-                <span>A/C No:</span> <b>824320110000389</b>
+                <span>A/C No:</span> <b>{bankAccNo}</b>
               </div>
               <div>
-                <span>IFSC:</span> <b>BKID0008243</b>
+                <span>IFSC:</span> <b>{bankIfsc}</b>
               </div>
               <div>
-                <span>Branch:</span> <b>Peelamedu, Coimbatore</b>
+                <span>Branch:</span> <b>{bankBranch}</b>
               </div>
               <div>
-                <span>Account Type:</span> <b>Current Account</b>
+                <span>Account Type:</span> <b>{bankAccType}</b>
               </div>
-              <div>
-                <span>UPI ID:</span> <b>7598883121@ybl</b>
-              </div>
+              {bankUpi && (
+                <div>
+                  <span>UPI ID:</span> <b>{bankUpi}</b>
+                </div>
+              )}
             </div>
             <p className="invtermstext">
               Payment terms:{" "}
               {(i.payment_terms as string) ||
-                "Payment due within stated period. Goods remain Techomie property until full settlement."}
+                "Payment due within stated period. Goods remain vendor property until full settlement."}
             </p>
           </div>
         </div>

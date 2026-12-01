@@ -11,29 +11,32 @@ const allowed: Record<string, string> = {
   "image/gif": "gif",
   "image/svg+xml": "svg",
   "image/avif": "avif",
+  "application/pdf": "pdf",
+  "video/mp4": "mp4",
+  "video/webm": "webm",
 };
 
 export async function POST(req: Request) {
   try {
     await requireUser();
     const form = await req.formData(),
-      file = form.get("image");
+      file = form.get("file") || form.get("image");
     if (!(file instanceof File))
-      return Response.json({ error: "Choose an image file" }, { status: 400 });
+      return Response.json({ error: "Choose a file to upload" }, { status: 400 });
 
     const mime = (file.type || "").toLowerCase();
     let ext = allowed[mime];
     if (!ext) {
       const nameExt = (file.name.split(".").pop() || "").toLowerCase();
-      if (["jpg", "jpeg", "png", "webp", "gif", "svg", "avif"].includes(nameExt)) {
+      if (["jpg", "jpeg", "png", "webp", "gif", "svg", "avif", "pdf", "mp4", "webm"].includes(nameExt)) {
         ext = nameExt === "jpeg" ? "jpg" : nameExt;
       }
     }
     if (!ext) {
-      return Response.json({ error: "Use JPG, PNG, WebP, GIF, or SVG image" }, { status: 400 });
+      return Response.json({ error: "Use JPG, PNG, WebP, SVG, PDF, or MP4 file" }, { status: 400 });
     }
-    if (file.size > 15 * 1024 * 1024) {
-      return Response.json({ error: "Image must be smaller than 15 MB" }, { status: 400 });
+    if (file.size > 25 * 1024 * 1024) {
+      return Response.json({ error: "File must be smaller than 25 MB" }, { status: 400 });
     }
 
     const name = `${crypto.randomUUID()}.${ext}`;

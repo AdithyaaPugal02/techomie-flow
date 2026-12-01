@@ -281,6 +281,13 @@ export async function GET(req: Request) {
     if (config.archive) {
       sql += " AND archived=0";
     }
+    if (user.role !== "admin") {
+      if (entity === "sites") {
+        sql += " AND customer_id NOT IN (SELECT id FROM customers WHERE lead_source='Dealer Portal' OR (assigned_to IS NOT NULL AND assigned_to IN (SELECT id FROM users WHERE role='dealer')))";
+      } else if (entity === "quotations") {
+        sql += " AND (created_by NOT IN (SELECT id FROM users WHERE role='dealer') AND (sales_id IS NULL OR sales_id NOT IN (SELECT id FROM users WHERE role='dealer')))";
+      }
+    }
     if (id) {
       sql += " AND id=?";
       bindings.push(id);

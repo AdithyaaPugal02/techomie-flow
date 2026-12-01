@@ -6,7 +6,7 @@ import { clearSession, hashPassword, randomToken, requireUser } from "../../../l
 
 export async function GET() {
   try {
-    await requireUser(["admin", "crm", "sales", "technician"]);
+    await requireUser(["admin", "crm", "sales", "technician", "dealer"]);
     const rows = await getDb().select({
       id: users.id,
       name: users.name,
@@ -14,6 +14,8 @@ export async function GET() {
       phone: users.phone,
       role: users.role,
       active: users.active,
+      permissions: users.permissions,
+      notificationPreferences: users.notificationPreferences,
       lastLogin: users.lastLogin,
       createdAt: users.createdAt,
     }).from(users);
@@ -31,13 +33,20 @@ export async function POST(req: Request) {
       email?: string;
       phone?: string;
       password?: string;
-      role?: "admin" | "crm" | "sales" | "technician";
+      role?: "admin" | "crm" | "sales" | "technician" | "dealer";
       active?: boolean;
+      dealerTier?: "authorized" | "sub_dealer";
+      dealership?: Record<string, any>;
     };
     if (!p.name?.trim() || !p.email?.includes("@") || (p.password?.length ?? 0) < 6 || !p.role) {
       return Response.json({ error: "Name, email, role and a password of at least 6 characters are required" }, { status: 400 });
     }
     const db = getDb(), id = crypto.randomUUID(), salt = randomToken(), now = new Date().toISOString();
+    const perms: Record<string, any> = {};
+    if (p.role === "dealer") {
+      perms.dealerTier = p.dealerTier || "sub_dealer";
+      if (p.dealership) perms.dealership = p.dealership;
+    }
     try {
       await db.insert(users).values({
         id,
@@ -47,6 +56,7 @@ export async function POST(req: Request) {
         role: p.role,
         passwordSalt: salt,
         passwordHash: await hashPassword(p.password!, salt),
+        permissions: (Object.keys(perms).length ? perms : null) as any,
         active: typeof p.active === "boolean" ? p.active : true,
         createdAt: now,
       });
@@ -54,7 +64,7 @@ export async function POST(req: Request) {
       return Response.json({ error: "An account with this email already exists" }, { status: 409 });
     }
     await db.insert(auditLog).values({ userId: admin.id, action: "user_created", entityType: "user", entityId: id, createdAt: now });
-    return Response.json({ user: { id, name: p.name, email: p.email, role: p.role, active: true } }, { status: 201 });
+    return Response.json({ user: { id, name: p.name, email: p.email, role: p.role, active: true, permissions: perms } }, { status: 201 });
   } catch (e) {
     return e instanceof Response ? e : Response.json({ error: "Unable to create user" }, { status: 500 });
   }
@@ -69,7 +79,10 @@ export async function PATCH(req: Request) {
       email?: string;
       phone?: string;
       active?: boolean;
-      role?: "admin" | "crm" | "sales" | "technician";
+      role?: "admin" | "crm" | "sales" | "technician" | "dealer";
+      dealerTier?: "authorized" | "sub_dealer";
+      dealership?: Record<string, any>;
+      permissions?: any;
       password?: string;
     };
     if (!p.id) return Response.json({ error: "User ID is required" }, { status: 400 });
@@ -82,6 +95,17 @@ export async function PATCH(req: Request) {
     if (typeof p.phone !== "undefined") changes.phone = p.phone?.trim() || null;
     if (typeof p.active === "boolean") changes.active = p.active;
     if (p.role) changes.role = p.role;
+    if (p.dealerTier || p.dealership || p.permissions) {
+      const existing = await getDb().select({ permissions: users.permissions }).from(users).where(eq(users.id, p.id)).limit(1);
+      let curPerms: any = {};
+      try {
+        curPerms = typeof existing[0]?.permissions === "string" ? JSON.parse(existing[0].permissions) : (existing[0]?.permissions || {});
+      } catch {}
+      if (p.dealerTier) curPerms.dealerTier = p.dealerTier;
+      if (p.dealership) curPerms.dealership = { ...(curPerms.dealership || {}), ...p.dealership };
+      if (p.permissions) curPerms = { ...curPerms, ...p.permissions };
+      changes.permissions = curPerms as any;
+    }
     if (p.password) {
       if (p.password.length < 6) return Response.json({ error: "Password must be at least 6 characters" }, { status: 400 });
       const salt = randomToken();

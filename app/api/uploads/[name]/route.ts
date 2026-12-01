@@ -5,7 +5,7 @@ const fileName = (req: Request) =>
   decodeURIComponent(new URL(req.url).pathname.split("/").pop() || "");
 
 const isValidImageName = (name: string) =>
-  /^[a-zA-Z0-9_\-\.]+\.(jpg|jpeg|png|webp|gif|svg|avif)$/i.test(name) && !name.includes("..");
+  /^[a-zA-Z0-9_\-\.]+\.(jpg|jpeg|png|webp|gif|svg|avif|pdf|mp4|webm)$/i.test(name) && !name.includes("..");
 
 export async function GET(req: Request) {
   const name = fileName(req);

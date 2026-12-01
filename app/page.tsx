@@ -15,6 +15,10 @@ import SiteVisitsModule from "./site-visits-module";
 import ProcurementModule from "./procurement-module";
 import AcademyModule from "./academy-module";
 import AttendanceModule from "./attendance-module";
+import KnowledgeBaseModule from "./knowledge-base-module";
+import DealerManagementModule from "./dealer-management-module";
+import DealerDashboardModule from "./dealer-dashboard-module";
+import DealerReportsModule from "./dealer-reports-module";
 
 const products = catalog.map((p) => ({
   ...p,
@@ -118,6 +122,7 @@ export default function Home() {
   const [moduleSize, setModuleSize] = useState("All module sizes");
   const [notice, _setNotice] = useState("All changes saved");
   const [mobileNav, setMobileNav] = useState(false);
+  const [mobileMoreOpen, setMobileMoreOpen] = useState(false);
   const [sidebarCollapsed,setSidebarCollapsed]=useState(false);
   const [globalSearch,setGlobalSearch]=useState("");
   const [searchResults,setSearchResults]=useState<{module:string;title:string;detail:string;id:string}[]>([]);
@@ -347,13 +352,19 @@ export default function Home() {
   useEffect(() => {
     fetch("/api/auth/status")
       .then((r) => r.json())
-      .then((d) =>
+      .then((d) => {
         setAuth({
           loading: false,
           setupRequired: d.setupRequired,
           user: d.user,
-        }),
-      )
+        });
+        if (d.user?.role === "dealer") {
+          const requested = new URLSearchParams(window.location.search).get("module");
+          if (!requested) {
+            setModule("Dashboard");
+          }
+        }
+      })
       .catch(() => setAuth((a) => ({ ...a, loading: false })));
 
     const handleAuthExpired = () => {
@@ -370,11 +381,13 @@ export default function Home() {
     window.addEventListener("popstate",syncModuleFromUrl);
     return()=>window.removeEventListener("popstate",syncModuleFromUrl);
   },[]);
-  useEffect(()=>{if(globalSearch.trim().length<2){setSearchResults([]);return}const timer=window.setTimeout(async()=>{const q=encodeURIComponent(globalSearch.trim()),sources=[
+  useEffect(()=>{if(globalSearch.trim().length<2){setSearchResults([]);return}const timer=window.setTimeout(async()=>{const q=encodeURIComponent(globalSearch.trim()),isDealer=auth.user?.role==="dealer",sources=isDealer?[
+    ["Customers",`/api/customers?q=${q}`],["Quotations",`/api/quotations?q=${q}`],["Invoices",`/api/invoices?q=${q}`],["Items",`/api/products?q=${q}`]
+  ]:[
     ["Leads",`/api/leads?q=${q}`],["Customers",`/api/customers?q=${q}`],["Quotations",`/api/quotations?q=${q}`],["Projects",`/api/projects?q=${q}`],["Invoices",`/api/invoices?q=${q}`],["Items",`/api/products?q=${q}`]
-  ] as const;const found=(await Promise.all(sources.map(async([module,url])=>{try{const r=await fetch(url);if(!r.ok)return[];const d=await r.json(),rows=d.leads||d.customers||d.quotations||d.projects||d.invoices||d.items||[];return rows.slice(0,4).map((x:Record<string,unknown>)=>({module,title:String(x.customerName||x.customer_name||x.name||x.title||x.number||x.invoice_number||x.sku||"Record"),detail:String(x.phone||x.site_name||x.number||x.sku||x.status||""),id:String(x.id||x.variant_id||"")}))}catch{return[]}}))).flat().slice(0,12);setSearchResults(found)},220);return()=>window.clearTimeout(timer)},[globalSearch]);
+  ] as const;const found=(await Promise.all(sources.map(async([module,url])=>{try{const r=await fetch(url);if(!r.ok)return[];const d=await r.json(),rows=d.leads||d.customers||d.quotations||d.projects||d.invoices||d.items||[];return rows.slice(0,4).map((x:Record<string,unknown>)=>({module,title:String(x.customerName||x.customer_name||x.name||x.title||x.number||x.invoice_number||x.sku||"Record"),detail:String(x.phone||x.site_name||x.number||x.sku||x.status||""),id:String(x.id||x.variant_id||"")}))}catch{return[]}}))).flat().slice(0,12);setSearchResults(found)},220);return()=>window.clearTimeout(timer)},[globalSearch,auth.user]);
   useEffect(() => {
-    if (!auth.user) {
+    if (!auth.user || auth.user.role === "dealer") {
       setLeadCount(null);
       return;
     }
@@ -461,64 +474,100 @@ export default function Home() {
         onSuccess={() =>
           fetch("/api/auth/status")
             .then((r) => r.json())
-            .then((d) =>
-              setAuth({ loading: false, setupRequired: false, user: d.user }),
-            )
+            .then((d) => {
+              setAuth({ loading: false, setupRequired: false, user: d.user });
+              if (d.user?.role === "dealer") {
+                const requested = new URLSearchParams(window.location.search).get("module");
+                if (!requested) {
+                  setModule("Dashboard");
+                }
+              }
+            })
         }
       />
     );
   const role=auth.user.role;
-  const navSections = [
-    { id: "CORE", label: "Core Workspace" },
-    { id: "CRM & SALES", label: "CRM & Sales" },
-    { id: "OPERATIONS", label: "Operations" },
-    { id: "FINANCE", label: "Finance & Accounts" },
-    { id: "CATALOG & ADMIN", label: "Catalog & Admin" },
-  ];
-  const allNavigation=[
-    {icon:"⌂",name:"Overview",section:"CORE",roles:["admin","crm","sales","technician"]},
-    {icon:"🕒",name:"Attendance",label:"Attendance",section:"CORE",roles:["admin","crm","sales","technician"]},
-    {icon:"◎",name:"Leads",label:"Leads",section:"CRM & SALES",roles:["admin","crm","sales","technician"]},
-    {icon:"⌖",name:"Site Visits",section:"CRM & SALES",roles:["admin","crm","sales","technician"]},
-    {icon:"♙",name:"Customers",section:"CRM & SALES",roles:["admin","crm","sales","technician"]},
-    {icon:"✦",name:"Quotations",section:"CRM & SALES",roles:["admin","crm","sales","technician"]},
-    {icon:"◇",name:"Projects",label:"Projects",section:"OPERATIONS",roles:["admin","crm","sales","technician"]},
-    {icon:"✓",name:"Tasks",label:"Tasks",section:"OPERATIONS",roles:["admin","crm","sales","technician"]},
-    {icon:"⚒",name:"Service",label:"Service & warranty",section:"OPERATIONS",roles:["admin","crm","sales","technician"]},
-    {icon:"🎓",name:"Technical Academy",label:"Technical Academy",section:"OPERATIONS",roles:["admin","crm","sales","technician"]},
-    {icon:"₹",name:"Invoices",section:"FINANCE",roles:["admin","crm","sales","technician"]},
-    {icon:"₹",name:"Payments",section:"FINANCE",roles:["admin","crm","sales","technician"]},
-    {icon:"₹",name:"Expenses",label:role==="admin"?"Company expenses":"My expenses",section:"FINANCE",roles:["admin","crm","sales","technician"]},
-    {icon:"◫",name:"Items",section:"CATALOG & ADMIN",roles:["admin","crm","sales","technician"]},
-    {icon:"⌑",name:"Procurement",section:"CATALOG & ADMIN",roles:["admin","crm","sales","technician"]},
-    {icon:"▤",name:"Reports",section:"CATALOG & ADMIN",roles:["admin","crm","sales","technician"]},
-    {icon:"⚙",name:"Settings",section:"CATALOG & ADMIN",roles:["admin","crm","sales","technician"]},
-  ].filter(x=>x.roles.includes(role));
+  const isDealer=role==="dealer";
+  const navSections = isDealer
+    ? [
+        { id: "DEALER", label: "Dealer Portal" },
+      ]
+    : [
+        { id: "CORE", label: "Core Workspace" },
+        { id: "CRM & SALES", label: "CRM & Sales" },
+        { id: "OPERATIONS", label: "Operations" },
+        { id: "FINANCE", label: "Finance & Accounts" },
+        { id: "CATALOG & ADMIN", label: "Catalog & Admin" },
+      ];
+  const allNavigation = isDealer
+    ? [
+        { icon: "⌂", name: "Dashboard", section: "DEALER", label: "Dashboard", roles: ["dealer"] },
+        { icon: "◫", name: "Product Catalogue", section: "DEALER", label: "Product Catalogue", roles: ["dealer"] },
+        { icon: "✦", name: "Create Quotation", section: "DEALER", label: "Create Quotation", roles: ["dealer"] },
+        { icon: "📑", name: "My Quotations", section: "DEALER", label: "My Quotations", roles: ["dealer"] },
+        { icon: "＋", name: "Create Invoice", section: "DEALER", label: "Create Invoice", roles: ["dealer"] },
+        { icon: "🧾", name: "My Invoices", section: "DEALER", label: "My Invoices", roles: ["dealer"] },
+        { icon: "♙", name: "Customers", section: "DEALER", label: "Customers", roles: ["dealer"] },
+        { icon: "📊", name: "Sales Reports", section: "DEALER", label: "Sales Reports", roles: ["dealer"] },
+        { icon: "🏢", name: "Profile & Branding", section: "DEALER", label: "Profile & Branding", roles: ["dealer"] },
+      ]
+    : [
+        { icon: "⌂", name: "Overview", section: "CORE", label: "Overview", roles: ["admin", "crm", "sales", "technician"] },
+        { icon: "🕒", name: "Attendance", section: "CORE", label: "Attendance", roles: ["admin", "crm", "sales", "technician"] },
+        { icon: "◎", name: "Leads", section: "CRM & SALES", label: "Leads", roles: ["admin", "crm", "sales", "technician"] },
+        { icon: "✦", name: "Quotations", section: "CRM & SALES", label: "Quotations", roles: ["admin", "crm", "sales", "technician"] },
+        { icon: "♙", name: "Customers", section: "CRM & SALES", label: "Customers", roles: ["admin", "crm", "sales", "technician"] },
+        { icon: "⌖", name: "Site Visits", section: "CRM & SALES", label: "Site Visits", roles: ["admin", "crm", "sales", "technician"] },
+        { icon: "◇", name: "Projects", section: "OPERATIONS", label: "Projects", roles: ["admin", "crm", "sales", "technician"] },
+        { icon: "✓", name: "Tasks", section: "OPERATIONS", label: "Tasks", roles: ["admin", "crm", "sales", "technician"] },
+        { icon: "⚒", name: "Service", section: "OPERATIONS", label: "Service & warranty", roles: ["admin", "crm", "sales", "technician"] },
+        { icon: "📚", name: "Technical Knowledge Base", section: "OPERATIONS", label: "Technical Knowledge Base", roles: ["admin", "crm", "sales", "technician"] },
+        { icon: "🎓", name: "Technical Academy", section: "OPERATIONS", label: "Technical Academy", roles: ["admin", "crm", "sales", "technician"] },
+        { icon: "₹", name: "Invoices", section: "FINANCE", label: "Invoices", roles: ["admin", "crm", "sales", "technician"] },
+        { icon: "₹", name: "Payments", section: "FINANCE", label: "Payments", roles: ["admin", "crm", "sales", "technician"] },
+        { icon: "₹", name: "Expenses", section: "FINANCE", label: role === "admin" ? "Company expenses" : "My expenses", roles: ["admin", "crm", "sales", "technician"] },
+        { icon: "◫", name: "Items", section: "CATALOG & ADMIN", label: "Items", roles: ["admin", "crm", "sales", "technician"] },
+        { icon: "🤝", name: "Dealer Management", section: "CATALOG & ADMIN", label: "Dealer Management", roles: ["admin"] },
+        { icon: "⌑", name: "Procurement", section: "CATALOG & ADMIN", label: "Procurement", roles: ["admin", "crm", "sales", "technician"] },
+        { icon: "▤", name: "Reports", section: "CATALOG & ADMIN", label: "Reports", roles: ["admin", "crm", "sales", "technician"] },
+        { icon: "⚙", name: "Settings", section: "CATALOG & ADMIN", label: "Settings", roles: ["admin", "crm", "sales", "technician"] },
+      ].filter((x) => x.roles.includes(role));
   const moduleHref=(target:string)=>`/?module=${encodeURIComponent(target)}`;
   const navigate=(target:string,filter:Record<string,string>={})=>{
     setModuleFilter(filter);
     setModule(target);
     if(target==="Quotations")setQuoteScreen("list");
     setMobileNav(false);
+    setMobileMoreOpen(false);
     setGlobalSearch("");
     setSearchResults([]);
     setQuickOpen(false);
     setNotifOpen(false);
     window.history.pushState(null,"",moduleHref(target));
   };
-  const quickActions=[
-    {icon:"🕒",label:"Mark attendance",module:"Attendance",roles:["admin","crm","sales","technician"]},
-    {icon:"◎",label:"New lead",module:"Leads",roles:["admin","crm","sales","technician"]},
-    {icon:"⌖",label:"Schedule site visit",module:"Site Visits",roles:["admin","crm","sales","technician"]},
-    {icon:"♙",label:"New customer",module:"Customers",roles:["admin","crm","sales","technician"]},
-    {icon:"✦",label:"New quotation",module:"Quotations",roles:["admin","crm","sales","technician"]},
-    {icon:"◇",label:"New project",module:"Projects",roles:["admin","crm","sales","technician"]},
-    {icon:"₹",label:"New invoice",module:"Invoices",roles:["admin","crm","sales"]},
-    {icon:"₹",label:"Add expense",module:"Expenses",roles:["admin","sales","technician"]},
-    {icon:"◫",label:"Add item",module:"Items",roles:["admin"]},
-    {icon:"⚒",label:"Create service ticket",module:"Service",roles:["admin","sales","technician"]},
-    {icon:"🎓",label:"Technical Academy",module:"Technical Academy",roles:["admin","crm","sales","technician"]}
-  ].filter(x=>x.roles.includes(role));
+  const quickActions = isDealer
+    ? [
+        { icon: "✦", label: "Create quotation", module: "Create Quotation", roles: ["dealer"] },
+        { icon: "＋", label: "Create invoice", module: "Create Invoice", roles: ["dealer"] },
+        { icon: "♙", label: "New customer", module: "Customers", roles: ["dealer"] },
+        { icon: "◫", label: "Product catalogue", module: "Product Catalogue", roles: ["dealer"] },
+        { icon: "📊", label: "Sales reports", module: "Sales Reports", roles: ["dealer"] },
+      ]
+    : [
+        { icon: "✦", label: "New quotation", module: "Quotations", roles: ["admin", "crm", "sales", "technician"] },
+        { icon: "♙", label: "New customer", module: "Customers", roles: ["admin", "crm", "sales", "technician"] },
+        { icon: "🕒", label: "Mark attendance", module: "Attendance", roles: ["admin", "crm", "sales", "technician"] },
+        { icon: "◎", label: "New lead", module: "Leads", roles: ["admin", "crm", "sales", "technician"] },
+        { icon: "⌖", label: "Schedule site visit", module: "Site Visits", roles: ["admin", "crm", "sales", "technician"] },
+        { icon: "◇", label: "New project", module: "Projects", roles: ["admin", "crm", "sales", "technician"] },
+        { icon: "₹", label: "New invoice", module: "Invoices", roles: ["admin", "crm", "sales"] },
+        { icon: "₹", label: "Add expense", module: "Expenses", roles: ["admin", "sales", "technician"] },
+        { icon: "◫", label: "Add item", module: "Items", roles: ["admin"] },
+        { icon: "🤝", label: "Manage dealers", module: "Dealer Management", roles: ["admin"] },
+        { icon: "⚒", label: "Create service ticket", module: "Service", roles: ["admin", "sales", "technician"] },
+        { icon: "📚", label: "Knowledge Base", module: "Technical Knowledge Base", roles: ["admin", "crm", "sales", "technician"] },
+        { icon: "🎓", label: "Technical Academy", module: "Technical Academy", roles: ["admin", "crm", "sales", "technician"] }
+      ].filter((x) => x.roles.includes(role));
 
   const unreadCount = notifications.filter(n => n.unread).length;
   const markAllNotifsRead = () => {
@@ -533,7 +582,7 @@ export default function Home() {
           <img src="/techomie-logo.jpg" alt="Techomie" />
           <span>
             <b>TECHOMIE</b>
-            <small>OPERATIONS</small>
+            <small>{isDealer ? "DEALER PORTAL" : "OPERATIONS"}</small>
           </span>
         </div>
         <nav>
@@ -566,7 +615,7 @@ export default function Home() {
           <span>{auth.user.name.slice(0, 2).toUpperCase()}</span>
           <div>
             <b>{auth.user.name}</b>
-            <small>{auth.user.role}</small>
+            <small>{isDealer ? "Authorized Dealer" : auth.user.role}</small>
           </div>
           <button
             className="logout"
@@ -582,7 +631,7 @@ export default function Home() {
       </aside>
       <section className="workspace">
         <header>
-          <button className="hamb" onClick={() => setMobileNav(!mobileNav)}>
+          <button className="hamb" onClick={() => setMobileMoreOpen(true)} aria-label="Open menu">
             ☰
           </button>
           <button className="navcollapse" onClick={()=>setSidebarCollapsed(v=>!v)} title={sidebarCollapsed?"Expand navigation (Ctrl+\\)":"Collapse navigation (Ctrl+\\)"}>{sidebarCollapsed?"→":"←"}</button>
@@ -697,7 +746,7 @@ export default function Home() {
             {configure && (
               <ConfigureProductModal
                 group={configure}
-                isAdmin={auth.user.role === "admin"}
+                isAdmin={auth.user?.role === "admin"}
                 onClose={() => setConfigure(null)}
                 onAdd={addConfigured}
               />
@@ -796,7 +845,7 @@ export default function Home() {
                                 : "Price on request"}
                             </b>
                             <span>Exact price selected automatically</span>
-                            {auth.user.role === "admin" && (
+                            {auth.user?.role === "admin" && (
                               <em className="cost">Buying cost · Admin only</em>
                             )}
                           </div>
@@ -1017,8 +1066,36 @@ export default function Home() {
               </section>
             </div>
           </>
-        ) : module === "Quotations" ? (
-          <QuotationsModule role={auth.user.role} initialFilter={moduleFilter} />
+        ) : module === "Dealer Management" && role === "admin" ? (
+          <DealerManagementModule role={auth.user.role} currentUser={auth.user} />
+        ) : (module === "Dashboard" || (isDealer && (module === "Overview" || !module))) ? (
+          <DealerDashboardModule
+            role={auth.user.role}
+            currentUser={auth.user}
+            onNavigate={(target, filter) => navigate(target, filter)}
+          />
+        ) : (module === "Product Catalogue" || (isDealer && module === "Items")) ? (
+          <ItemsModule isAdmin={false} />
+        ) : module === "Create Quotation" ? (
+          <QuotationsModule role={auth.user.role} currentUser={auth.user} initialFilter={{ action: "create" }} />
+        ) : (module === "Quotations" || module === "My Quotations") ? (
+          <QuotationsModule role={auth.user.role} currentUser={auth.user} initialFilter={moduleFilter} />
+        ) : (module === "Invoices" || module === "My Invoices" || module === "Create Invoice") ? (
+          <InvoiceModule
+            rooms={rooms}
+            details={quoteDetails}
+            focusId={module === "Create Invoice" || moduleFilter?.action === "create" ? "new" : moduleFilter.id}
+            subtotal={subtotal}
+            discount={discountTotal}
+            taxable={taxable}
+            tax={tax}
+            total={total}
+            role={auth.user.role}
+          />
+        ) : module === "Sales Reports" ? (
+          <DealerReportsModule role={auth.user.role} currentUser={auth.user} />
+        ) : (module === "Profile & Branding" || (isDealer && module === "Settings")) ? (
+          <SettingsModule role={auth.user.role} currentEmail={auth.user.email} currentUser={auth.user} />
         ) : module === "Overview" ? (
           <OverviewModule role={auth.user.role} onNavigate={(target, filter) => { setModuleFilter(filter || {}); setModule(target); if (target === "Quotations") setQuoteScreen("list"); }} />
         ) : module === "Projects" ? (
@@ -1027,18 +1104,6 @@ export default function Home() {
           <CustomersModule role={auth.user.role} initialFilter={moduleFilter} onNavigate={(target, filter) => { setModuleFilter(filter || {}); setModule(target); }} />
         ) : module === "Leads" ? (
           <LeadsModule role={auth.user.role} initialFilter={moduleFilter} onCreateQuote={() => { setModule("Quotations"); setQuoteScreen("list"); }} />
-        ) : module === "Invoices" ? (
-          <InvoiceModule
-            rooms={rooms}
-            details={quoteDetails}
-            focusId={moduleFilter.id}
-            subtotal={subtotal}
-            discount={discountTotal}
-            taxable={taxable}
-            tax={tax}
-            total={total}
-            role={auth.user.role}
-          />
         ) : module === "Items" ? (
           <ItemsModule isAdmin={auth.user.role === "admin"} />
         ) : module === "Expenses" ? (
@@ -1056,17 +1121,30 @@ export default function Home() {
         ) : module === "Attendance" ? (
           <AttendanceModule role={auth.user.role} currentUser={auth.user} />
         ) : module === "Settings" ? (
-          <SettingsModule role={auth.user.role} currentEmail={auth.user.email} />
+          <SettingsModule role={auth.user.role} currentEmail={auth.user.email} currentUser={auth.user} />
         ) : module === "Reports" ? (
           <OverviewModule role={auth.user.role} onNavigate={(target,filter)=>navigate(target,filter||{})} />
-        ) : module === "Procurement" ? (
+        ) : module === "Procurement" && !isDealer ? (
           <ProcurementModule role={auth.user.role} initialFilter={moduleFilter} />
+        ) : module === "Technical Knowledge Base" ? (
+          <KnowledgeBaseModule
+            role={auth.user.role}
+            currentUser={auth.user}
+            initialFilter={moduleFilter}
+            onNavigate={(target, filter) => navigate(target, filter || {})}
+          />
         ) : module === "Technical Academy" ? (
           <AcademyModule
             role={auth.user.role}
             user={auth.user}
             initialFilter={moduleFilter}
             onNavigate={(target, filter) => navigate(target, filter || {})}
+          />
+        ) : isDealer ? (
+          <DealerDashboardModule
+            role={auth.user.role}
+            currentUser={auth.user}
+            onNavigate={(target, filter) => navigate(target, filter)}
           />
         ) : (
           <OperationsModule name={module} role={auth.user.role} initialFilter={moduleFilter} />
@@ -1101,7 +1179,163 @@ export default function Home() {
           </div>
         </div>
       )}
-      <nav className="mobilebottom">{[{i:"⌂",n:role==="technician"?"Tasks":"Overview"},{i:role==="technician"?"◇":"◎",n:role==="technician"?"Projects":"Leads"},{i:"＋",n:"Create"},{i:role==="technician"?"⚒":"◇",n:role==="technician"?"Service":"Projects"},{i:"•••",n:"More"}].map(x=><button key={x.n} className={module===x.n?"active":""} onClick={()=>x.n==="Create"?setQuickOpen(true):x.n==="More"?setMobileNav(true):navigate(x.n)}><b>{x.i}</b><span>{x.n}</span></button>)}</nav>
+      {/* Mobile More Bottom Sheet / Drawer */}
+      {mobileMoreOpen && (
+        <div className="mobile-more-overlay" onClick={() => setMobileMoreOpen(false)}>
+          <div className="mobile-more-sheet" onClick={(e) => e.stopPropagation()}>
+            <div className="mobile-more-handle" />
+            <div className="mobile-more-header">
+              <div className="mobile-user-profile">
+                <span className="mobile-avatar">
+                  {auth.user.name.slice(0, 2).toUpperCase()}
+                </span>
+                <div>
+                  <b>{auth.user.name}</b>
+                  <span className="mobile-role-badge">
+                    {isDealer ? "Authorised Dealer" : auth.user.role.toUpperCase()}
+                  </span>
+                </div>
+              </div>
+              <button
+                type="button"
+                className="mobile-more-close"
+                onClick={() => setMobileMoreOpen(false)}
+                aria-label="Close menu"
+              >
+                ✕
+              </button>
+            </div>
+
+            {/* Quick Actions Scroll Bar */}
+            <div className="mobile-quick-pills">
+              <span className="mobile-quick-title">QUICK ACTIONS</span>
+              <div className="mobile-pills-row">
+                {quickActions.slice(0, 5).map((qa) => (
+                  <button
+                    key={qa.label}
+                    type="button"
+                    onClick={() => {
+                      setMobileMoreOpen(false);
+                      navigate(qa.module, { create: "1" });
+                    }}
+                  >
+                    <i>{qa.icon}</i>
+                    <span>{qa.label}</span>
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {/* All Sections and Modules */}
+            <div className="mobile-more-nav-list">
+              {navSections.map((sec) => {
+                const items = allNavigation.filter((x) => x.section === sec.id);
+                if (!items.length) return null;
+                return (
+                  <div key={sec.id} className="mobile-nav-group">
+                    <div className="mobile-nav-section-title">{sec.label}</div>
+                    <div className="mobile-nav-items-grid">
+                      {items.map(({ icon: i, name: n, label }) => (
+                        <button
+                          key={n}
+                          type="button"
+                          className={`mobile-nav-item ${n === module ? "selected" : ""}`}
+                          onClick={() => {
+                            setMobileMoreOpen(false);
+                            navigate(n);
+                          }}
+                        >
+                          <span className="mobile-nav-icon">{i}</span>
+                          <span className="mobile-nav-name">{label || n}</span>
+                          {n === module && <span className="mobile-nav-active-dot">●</span>}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+
+            <div className="mobile-more-footer">
+              <button
+                type="button"
+                className="mobile-logout-btn"
+                onClick={() =>
+                  fetch("/api/auth/logout", { method: "POST" }).then(() =>
+                    setAuth((a) => ({ ...a, user: null }))
+                  )
+                }
+              >
+                🚪 Sign out ({auth.user.name})
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Modern Role-Aware Mobile Bottom Navigation Bar */}
+      {(() => {
+        const mobileBottomTabs = isDealer
+          ? [
+              { icon: "⌂", label: "Dashboard", module: "Dashboard" },
+              { icon: "✦", label: "New Quote", module: "Create Quotation" },
+              { icon: "📑", label: "Quotes", module: "My Quotations" },
+              { icon: "🧾", label: "Invoices", module: "My Invoices" },
+              { icon: "•••", label: "More", module: "__more__" },
+            ]
+          : role === "admin"
+            ? [
+                { icon: "⌂", label: "Overview", module: "Overview" },
+                { icon: "✦", label: "Quotes", module: "Quotations" },
+                { icon: "₹", label: "Invoices", module: "Invoices" },
+                { icon: "◫", label: "Items", module: "Items" },
+                { icon: "•••", label: "More", module: "__more__" },
+              ]
+            : role === "technician"
+              ? [
+                  { icon: "⌂", label: "Overview", module: "Overview" },
+                  { icon: "🕒", label: "Attendance", module: "Attendance" },
+                  { icon: "◇", label: "Projects", module: "Projects" },
+                  { icon: "⚒", label: "Service", module: "Service" },
+                  { icon: "•••", label: "More", module: "__more__" },
+                ]
+              : [
+                  { icon: "⌂", label: "Overview", module: "Overview" },
+                  { icon: "◎", label: "Leads", module: "Leads" },
+                  { icon: "✦", label: "Quotes", module: "Quotations" },
+                  { icon: "♙", label: "Customers", module: "Customers" },
+                  { icon: "•••", label: "More", module: "__more__" },
+                ];
+
+        const isMoreActive = !mobileBottomTabs.slice(0, 4).some((t) => t.module === module);
+
+        return (
+          <nav className="mobilebottom">
+            {mobileBottomTabs.map((tab) => {
+              const isMore = tab.module === "__more__";
+              const isActive = isMore ? isMoreActive : module === tab.module;
+              return (
+                <button
+                  key={tab.label}
+                  type="button"
+                  className={`mobile-bottom-tab ${isActive ? "active" : ""}`}
+                  onClick={() => {
+                    if (isMore) {
+                      setMobileMoreOpen(true);
+                    } else {
+                      navigate(tab.module);
+                    }
+                  }}
+                >
+                  <b className="tab-icon">{tab.icon}</b>
+                  <span className="tab-label">{tab.label}</span>
+                  {isActive && <div className="tab-indicator" />}
+                </button>
+              );
+            })}
+          </nav>
+        );
+      })()}
     </main>
   );
 }
@@ -3291,31 +3525,54 @@ function AuthScreen({
   setup: boolean;
   onSuccess: () => void;
 }) {
+  const [portal, setPortal] = useState<"staff" | "dealer">(() => {
+    if (typeof window !== "undefined") {
+      const q = new URLSearchParams(window.location.search);
+      if (q.has("dealer") || q.get("portal") === "dealer") return "dealer";
+    }
+    return "staff";
+  });
   const [v, setV] = useState({ name: "", email: "", password: "" });
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
     setBusy(true);
     setError("");
     try {
-      const res = await fetch(setup ? "/api/auth/setup" : "/api/auth/login", {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify(v),
-      });
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok) {
-        setError(data.error || "Unable to continue");
-        return;
+      if (setup) {
+        const res = await fetch("/api/auth/setup", {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify(v),
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) {
+          setError(data.error || "Unable to configure owner");
+          return;
+        }
+        onSuccess();
+      } else {
+        const res = await fetch("/api/auth/login", {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ email: v.email, password: v.password }),
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) {
+          setError(data.error || "Invalid email or password");
+          return;
+        }
+        onSuccess();
       }
-      onSuccess();
     } catch {
-      setError("The server could not complete sign in. Please try again.");
+      setError("The server could not complete your request. Please try again.");
     } finally {
       setBusy(false);
     }
   };
+
   return (
     <div className="authpage">
       <form className="authcard" onSubmit={submit}>
@@ -3323,55 +3580,250 @@ function AuthScreen({
           <img src="/techomie-logo.jpg" alt="Techomie Smart Devices" />
           <div>
             <b>TECHOMIE</b>
-            <small>OPERATIONS SYSTEM</small>
+            <small>{portal === "dealer" ? "DEALER PORTAL" : "OPERATIONS SYSTEM"}</small>
           </div>
         </div>
-        <small>{setup ? "FIRST-RUN OWNER SETUP" : "SECURE SIGN IN"}</small>
-        <h1>{setup ? "Create owner account" : "Welcome back"}</h1>
-        <p>
-          {setup
-            ? "Configure the first Admin / Owner account for this installation."
-            : "Sign in to access Techomie’s internal operations."}
-        </p>
-        {setup && (
-          <label>
-            <span>Full name</span>
-            <input
-              value={v.name}
-              onChange={(e) => setV({ ...v, name: e.target.value })}
-              required
-            />
-          </label>
-        )}
-        <label>
-          <span>Email address</span>
-          <input
-            type="email"
-            value={v.email}
-            onChange={(e) => setV({ ...v, email: e.target.value })}
-            required
-          />
-        </label>
-        <label>
-          <span>Password</span>
-          <input
-            type="password"
-            value={v.password}
-            onChange={(e) => setV({ ...v, password: e.target.value })}
-            minLength={10}
-            required
-          />
-        </label>
-        {error && <div className="autherror">{error}</div>}
-        <button className="primary" disabled={busy}>
-          {busy ? "Please wait…" : setup ? "Create owner account" : "Sign in"}
-        </button>
+
         {!setup && (
-          <button type="button" className="forgot">
-            Forgot password?
-          </button>
+          <div
+            style={{
+              display: "grid",
+              gridTemplateColumns: "1fr 1fr",
+              background: "#f1f5f9",
+              padding: "4px",
+              borderRadius: "10px",
+              gap: "4px",
+              marginBottom: "8px",
+            }}
+          >
+            <button
+              type="button"
+              onClick={() => {
+                setPortal("staff");
+                setError("");
+              }}
+              style={{
+                border: 0,
+                borderRadius: "7px",
+                padding: "8px 10px",
+                fontSize: "12px",
+                fontWeight: portal === "staff" ? 700 : 500,
+                background: portal === "staff" ? "#ffffff" : "transparent",
+                color: portal === "staff" ? "#0f172a" : "#64748b",
+                cursor: "pointer",
+                boxShadow: portal === "staff" ? "0 2px 5px rgba(0,0,0,0.06)" : "none",
+                transition: "all 0.15s ease",
+              }}
+            >
+              Staff Sign In
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setPortal("dealer");
+                setError("");
+              }}
+              style={{
+                border: 0,
+                borderRadius: "7px",
+                padding: "8px 10px",
+                fontSize: "12px",
+                fontWeight: portal === "dealer" ? 700 : 500,
+                background: portal === "dealer" ? "#ffffff" : "transparent",
+                color: portal === "dealer" ? "#7e22ce" : "#64748b",
+                cursor: "pointer",
+                boxShadow: portal === "dealer" ? "0 2px 5px rgba(0,0,0,0.06)" : "none",
+                transition: "all 0.15s ease",
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "center",
+                gap: "5px",
+              }}
+            >
+              <span>✦</span> Dealer Portal
+            </button>
+          </div>
         )}
-        <em>Employee accounts can only be created by the Admin / Owner.</em>
+
+        {setup ? (
+          <>
+            <small>FIRST-RUN OWNER SETUP</small>
+            <h1>Create owner account</h1>
+            <p>Configure the first Admin / Owner account for this installation.</p>
+            <label>
+              <span>Full name</span>
+              <input
+                value={v.name}
+                onChange={(e) => setV({ ...v, name: e.target.value })}
+                required
+              />
+            </label>
+            <label>
+              <span>Email address</span>
+              <input
+                type="email"
+                value={v.email}
+                onChange={(e) => setV({ ...v, email: e.target.value })}
+                required
+              />
+            </label>
+            <label>
+              <span>Password</span>
+              <input
+                type="password"
+                value={v.password}
+                onChange={(e) => setV({ ...v, password: e.target.value })}
+                minLength={10}
+                required
+              />
+            </label>
+          </>
+        ) : portal === "dealer" ? (
+          <>
+            <div
+              style={{
+                background: "linear-gradient(135deg, #faf5ff 0%, #f3e8ff 100%)",
+                border: "1px solid #e9d5ff",
+                borderRadius: "10px",
+                padding: "10px 12px",
+                display: "flex",
+                alignItems: "center",
+                gap: "10px",
+                marginBottom: "4px",
+              }}
+            >
+              <div
+                style={{
+                  width: "28px",
+                  height: "28px",
+                  borderRadius: "8px",
+                  background: "#7e22ce",
+                  color: "#ffffff",
+                  display: "flex",
+                  alignItems: "center",
+                  justifyContent: "center",
+                  fontSize: "13px",
+                  fontWeight: 700,
+                  flexShrink: 0,
+                }}
+              >
+                ✦
+              </div>
+              <div>
+                <b style={{ color: "#581c87", fontSize: "12px", display: "block" }}>
+                  Authorized Dealer Sign In
+                </b>
+                <small style={{ color: "#7e22ce", fontSize: "11px", display: "block" }}>
+                  Sign in with your dealer account to create quotations and proposals.
+                </small>
+              </div>
+            </div>
+
+            <label>
+              <span>Dealer Email address</span>
+              <input
+                type="email"
+                value={v.email}
+                onChange={(e) => setV({ ...v, email: e.target.value })}
+                placeholder="dealer@company.com"
+                required
+              />
+            </label>
+            <label>
+              <span>Password</span>
+              <input
+                type="password"
+                value={v.password}
+                onChange={(e) => setV({ ...v, password: e.target.value })}
+                placeholder="Enter your dealer password"
+                minLength={6}
+                required
+              />
+            </label>
+          </>
+        ) : (
+          <>
+            <small>INTERNAL OPERATIONS</small>
+            <h1>Staff Sign In</h1>
+            <p>Sign in to access Techomie’s internal operations system.</p>
+            <label>
+              <span>Email address</span>
+              <input
+                type="email"
+                value={v.email}
+                onChange={(e) => setV({ ...v, email: e.target.value })}
+                required
+              />
+            </label>
+            <label>
+              <span>Password</span>
+              <input
+                type="password"
+                value={v.password}
+                onChange={(e) => setV({ ...v, password: e.target.value })}
+                minLength={6}
+                required
+              />
+            </label>
+          </>
+        )}
+
+        {error && <div className="autherror">{error}</div>}
+
+        <button
+          className="primary"
+          disabled={busy}
+          style={{
+            background: portal === "dealer" ? "#7e22ce" : undefined,
+            borderColor: portal === "dealer" ? "#6b21a8" : undefined,
+          }}
+        >
+          {busy
+            ? "Please wait…"
+            : setup
+              ? "Create owner account"
+              : portal === "dealer"
+                ? "Sign In as Dealer"
+                : "Sign in"}
+        </button>
+
+        {!setup && portal === "staff" && (
+          <div style={{ textAlign: "center", marginTop: "4px" }}>
+            <button
+              type="button"
+              className="forgot"
+              onClick={() => {
+                setPortal("dealer");
+                setError("");
+              }}
+              style={{ color: "#7e22ce", fontWeight: 600, fontSize: "11px" }}
+            >
+              Are you an authorized dealer? Open Dealer Portal →
+            </button>
+          </div>
+        )}
+
+        {!setup && portal === "dealer" && (
+          <div style={{ textAlign: "center", marginTop: "4px" }}>
+            <button
+              type="button"
+              className="forgot"
+              onClick={() => {
+                setPortal("staff");
+                setError("");
+              }}
+              style={{ color: "#64748b", fontSize: "11px" }}
+            >
+              ← Return to Techomie Staff Sign In
+            </button>
+          </div>
+        )}
+
+        <em>
+          {portal === "dealer"
+            ? "Dealer accounts are issued and managed by Techomie Administrators. Contact your admin for access."
+            : "Employee accounts can only be created by the Admin / Owner."}
+        </em>
       </form>
     </div>
   );

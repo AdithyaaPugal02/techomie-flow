@@ -70,6 +70,7 @@ export default function ItemsModule({ isAdmin }: { isAdmin: boolean }) {
     }),
     [detail, setDetail] = useState<R | null>(null),
     [edit, setEdit] = useState<R | null>(null),
+    [pricingItem, setPricingItem] = useState<R | null>(null),
     [msg, setMsg] = useState("");
   const load = async () => {
     const p = new URLSearchParams(Object.entries(f).filter(([, v]) => v));
@@ -93,20 +94,20 @@ export default function ItemsModule({ isAdmin }: { isAdmin: boolean }) {
   const save = async () => {
     if (!edit) return;
     const body = {
-        ...edit,
-        imageKey: edit.imageKey || edit.image_key || edit.image || null,
-        sellingPrice: Number(edit.sellingPrice),
-        purchaseCost: Number(edit.purchaseCost),
-        minimumPrice: edit.minimumPrice ? Number(edit.minimumPrice) : null,
-        taxRate: Number(edit.taxRate),
-        attributes: {
-          itemType: edit.itemType,
-          technology: edit.technology,
-          material: edit.material,
-          finish: edit.finish,
-          supplierSku: edit.supplierSku,
-        },
+      ...edit,
+      imageKey: edit.imageKey || edit.image_key || edit.image || null,
+      sellingPrice: Number(edit.sellingPrice),
+      purchaseCost: Number(edit.purchaseCost),
+      minimumPrice: edit.minimumPrice ? Number(edit.minimumPrice) : null,
+      taxRate: Number(edit.taxRate),
+      attributes: {
+        itemType: edit.itemType,
+        technology: edit.technology,
+        material: edit.material,
+        finish: edit.finish,
+        supplierSku: edit.supplierSku,
       },
+    },
       r = await fetch("/api/products", {
         method: edit.variantId ? "PATCH" : "POST",
         headers: { "content-type": "application/json" },
@@ -149,7 +150,13 @@ export default function ItemsModule({ isAdmin }: { isAdmin: boolean }) {
     load();
   };
   const removeItem = async (v: R) => {
-    if (!confirm(`Permanently delete item "${v.name || v.procurement_name || v.customer_name || "this item"}"? This action cannot be undone.`)) return;
+    const itemName = v.name || v.variant_name || v.sku || "this item";
+    if (
+      !confirm(
+        `Delete item "${itemName}"?\n\nIf the item is referenced in existing quotations or invoices, it will be safely deactivated to preserve historical transactions and their original pricing. If unreferenced, it will be deleted permanently.`
+      )
+    )
+      return;
     const r = await fetch(`/api/products?variantId=${v.variant_id}`, { method: "DELETE" });
     const d = await r.json();
     if (!r.ok) {
@@ -157,7 +164,12 @@ export default function ItemsModule({ isAdmin }: { isAdmin: boolean }) {
       return;
     }
     setDetail(null);
-    setMsg("Item permanently deleted");
+    setMsg(
+      d.message ||
+      (d.archived
+        ? "Item deactivated to preserve quotation history"
+        : "Item permanently deleted")
+    );
     load();
   };
   const categories = [...new Set(opts.map((x) => x.category).filter(Boolean))],
@@ -167,11 +179,12 @@ export default function ItemsModule({ isAdmin }: { isAdmin: boolean }) {
     <div className="itemsmaster">
       <div className="itemshero">
         <div>
-          <small>SELLABLE MASTER LIST</small>
-          <h1>Items</h1>
+          <small>{isAdmin ? "SELLABLE MASTER LIST" : "OFFICIAL PARTNER CATALOGUE"}</small>
+          <h1>{isAdmin ? "Items" : "NOVIQ Product Catalogue"}</h1>
           <p>
-            Products, accessories, installation charges and service items with
-            practical variant configuration.
+            {isAdmin
+              ? "Products, accessories, installation charges and service items with practical variant configuration."
+              : "Explore the complete NOVIQ smart home catalogue with your dealer partner discount pricing."}
           </p>
         </div>
         {isAdmin && (
@@ -251,120 +264,336 @@ export default function ItemsModule({ isAdmin }: { isAdmin: boolean }) {
         </button>
       </div>
       <div className="itemstable">
-        <div className={`itemsrow itemshead ${isAdmin ? "admin" : ""}`}>
-          <span>Image</span>
-          <span>Item</span>
-          <span>Category / Brand</span>
-          <span>SKU / Base configuration</span>
-          <span>Selling price</span>
-          {isAdmin && (
-            <>
-              <span>Buying</span>
-              <span>Margin</span>
-            </>
-          )}
-          <span>GST / Warranty</span>
-          <span>Status / Updated</span>
-          <span>Actions</span>
-        </div>
+        {isAdmin ? (
+          <div className="itemsrow itemshead admin">
+            <span>Image</span>
+            <span>Item / Category</span>
+            <span>SKU / Model</span>
+            <span>Brand</span>
+            <span>Base Selling Price</span>
+            <span>Authorised Dealer</span>
+            <span>Sub Dealer Pricing</span>
+            <span>Status</span>
+            <span style={{ textAlign: "right" }}>Actions</span>
+          </div>
+        ) : (
+          <div className="itemsrow itemshead">
+            <span>Image</span>
+            <span>Item</span>
+            <span>Category / Brand</span>
+            <span>SKU / Base configuration</span>
+            <span>Selling price</span>
+            <span>GST / Warranty</span>
+            <span>Status / Updated</span>
+            <span>Actions</span>
+          </div>
+        )}
         {items.map((x) => {
           const a =
             typeof x.attributes === "string"
               ? JSON.parse(x.attributes || "{}")
               : x.attributes || {};
-          return (
-            <div
-              key={x.variant_id}
-              className={`itemsrow ${isAdmin ? "admin" : ""}`}
-              onClick={() => open(x.variant_id)}
-              role="button"
-              tabIndex={0}
-            >
-              <span className="itemimage">
-                {x.image_key ? (
-                  <img src={imageUrl(x.image_key)} alt="" onError={onImageError} />
-                ) : (
-                  <i>No image</i>
-                )}
-              </span>
-              <span>
-                <b>{x.name}</b>
-                <small>{x.variant_name}</small>
-              </span>
-              <span>
-                <b>{x.category}</b>
-                <small>
-                  {x.brand} · {x.subcategory || "—"}
-                </small>
-              </span>
-              <span>
-                <b>{x.sku}</b>
-                <small>
-                  {[a.technology, a.material, a.finish]
-                    .filter(Boolean)
-                    .join(" · ") ||
-                    x.series ||
-                    "Base item"}
-                </small>
-              </span>
-              <span>
-                <b>{money(x.selling_price)}</b>
-              </span>
-              {isAdmin && (
-                <>
-                  <span>
-                    <b>{money(x.purchase_cost)}</b>
+
+          if (isAdmin) {
+            return (
+              <div
+                key={x.variant_id}
+                className="itemsrow admin"
+                onClick={() => open(x.variant_id)}
+                role="button"
+                tabIndex={0}
+              >
+                <span className="col-image itemimage">
+                  {x.image_key ? (
+                    <img src={imageUrl(x.image_key)} alt="" onError={onImageError} />
+                  ) : (
+                    <i>No image</i>
+                  )}
+                </span>
+                <span className="col-info">
+                  <b>{x.name}</b>
+                  <small>
+                    {x.category} · {x.subcategory || "—"}
+                  </small>
+                  {x.internal_supplier === "Phlipton" ? (
+                    <span
+                      className="supplier-badge-admin supplier-badge-phlipton"
+                      title="Internal Phlipton supplier rule (Default 40% Authorised Discount)"
+                    >
+                      Phlipton ({x.auth_discount}%)
+                    </span>
+                  ) : x.internal_supplier === "Varni" ? (
+                    <span
+                      className="supplier-badge-admin supplier-badge-varni"
+                      title="Internal Varni supplier rule (Default 30% Authorised Discount)"
+                    >
+                      Varni ({x.auth_discount}%)
+                    </span>
+                  ) : (
+                    <span className="supplier-badge-admin supplier-badge-std">
+                      Standard ({x.auth_discount}%)
+                    </span>
+                  )}
+                </span>
+                <span className="col-sku">
+                  <b>{x.sku}</b>
+                  <small>
+                    {[a.technology, a.material, a.finish].filter(Boolean).join(" · ") ||
+                      x.series ||
+                      "Base item"}
+                  </small>
+                </span>
+                <span className="col-brand">
+                  <span className="brand-noviq-tag">NOVIQ</span>
+                </span>
+                <span className="col-baseprice">
+                  <strong style={{ fontSize: "14px", color: "#0f172a" }}>
+                    {money(x.base_price || x.selling_price)}
+                  </strong>
+                  <small style={{ color: "#64748b" }}>Cost: {money(x.purchase_cost)}</small>
+                  <small
+                    style={{
+                      color: Number(x.margin) >= 0 ? "#16a34a" : "#dc2626",
+                      fontWeight: 600,
+                    }}
+                  >
+                    Margin: {money(x.margin)} ({Number(x.marginPercent).toFixed(0)}%)
+                  </small>
+                </span>
+                <span className="col-authprice">
+                  <div style={{ display: "flex", alignItems: "baseline", gap: "6px", flexWrap: "wrap" }}>
+                    <b style={{ color: "#0284c7", fontSize: "14px" }}>
+                      {money(x.auth_price_with_gst ?? Math.round(Number(x.auth_price || 0) * (1 + Number(x.tax_rate || 18) / 100) * 100) / 100)}
+                    </b>
+                    <small style={{ color: "#64748b", fontSize: "10.5px" }}>(incl. GST)</small>
+                  </div>
+                  <small style={{ color: "#475569", fontSize: "11px", display: "block" }}>
+                    Ex-GST: {money(x.auth_price)} ({x.auth_discount}% Disc.)
+                  </small>
+                  <span
+                    style={{
+                      fontSize: "10.5px",
+                      color: "#15803d",
+                      fontWeight: 700,
+                      background: "#dcfce7",
+                      border: "1px solid #86efac",
+                      padding: "1px 5px",
+                      borderRadius: "4px",
+                      width: "fit-content",
+                      marginTop: "2px",
+                      display: "inline-block",
+                    }}
+                    title="Dealer Margin (Excl. GST)"
+                  >
+                    Dealer Margin: {money((x.base_price || x.selling_price) - (x.auth_price ?? 0))} ({x.auth_discount}%)
                   </span>
-                  <span>
-                    <b>{money(x.margin)}</b>
-                    <small>{Number(x.marginPercent).toFixed(1)}%</small>
-                  </span>
-                </>
-              )}
-              <span>
-                <b>{x.tax_rate}%</b>
-                <small>{x.warranty || "—"}</small>
-              </span>
-              <span>
-                <em>{x.active ? "Active" : "Inactive"}</em>
-                <small>{String(x.updated_at || "").slice(0, 10)}</small>
-              </span>
-              <span onClick={(e) => e.stopPropagation()} style={{ display: "flex", gap: "6px", alignItems: "center" }}>
-                <button
-                  type="button"
+                </span>
+                <span className="col-subprice" style={{ gap: "4px" }}>
+                  <div>
+                    <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+                      <small style={{ color: "#475569", fontSize: "11px" }}>≤ ₹2L ({x.sub_discount_tier1 ?? 20}%):</small>
+                      <b style={{ color: "#16a34a", fontSize: "12px" }}>
+                        {money(x.sub_price_tier1_with_gst ?? Math.round(Number(x.sub_price_tier1 || 0) * (1 + Number(x.tax_rate || 18) / 100) * 100) / 100)}
+                      </b>
+                    </div>
+                    <small style={{ display: "block", color: "#64748b", fontSize: "10px", textAlign: "right" }}>
+                      Ex-GST: {money(x.sub_price_tier1)} · Margin: {money((x.base_price || x.selling_price) - (x.sub_price_tier1 ?? 0))} ({x.sub_discount_tier1 ?? 20}%)
+                    </small>
+                  </div>
+                  <div style={{ borderTop: "1px dashed #e2e8f0", paddingTop: "3px" }}>
+                    <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+                      <small style={{ color: "#475569", fontSize: "11px" }}>&gt; ₹2L ({x.sub_discount_tier2}%):</small>
+                      <b style={{ color: "#15803d", fontSize: "12px" }}>
+                        {money(x.sub_price_tier2_with_gst ?? Math.round(Number(x.sub_price_tier2 || 0) * (1 + Number(x.tax_rate || 18) / 100) * 100) / 100)}
+                      </b>
+                    </div>
+                    <small style={{ display: "block", color: "#64748b", fontSize: "10px", textAlign: "right" }}>
+                      Ex-GST: {money(x.sub_price_tier2)} · Margin: {money((x.base_price || x.selling_price) - (x.sub_price_tier2 ?? 0))} ({x.sub_discount_tier2}%)
+                    </small>
+                  </div>
+                </span>
+                <span className="col-status">
+                  <em>{x.active ? "Active" : "Inactive"}</em>
+                  <small>{String(x.updated_at || "").slice(0, 10)}</small>
+                </span>
+                <span
+                  className="col-actions itemactions"
+                  onClick={(e) => e.stopPropagation()}
                   style={{
-                    padding: "4px 8px",
-                    fontSize: "11px",
-                    fontWeight: 600,
-                    background: "#f8fafc",
-                    border: "1px solid #cbd5e1",
-                    borderRadius: "6px",
-                    cursor: "pointer",
+                    display: "flex",
+                    gap: "5px",
+                    alignItems: "center",
+                    justifyContent: "flex-end",
                   }}
-                  onClick={() => open(x.variant_id)}
                 >
-                  Open →
-                </button>
-                {isAdmin && (
+                  <button
+                    type="button"
+                    style={{
+                      padding: "8px 12px",
+                      minHeight: "44px",
+                      fontSize: "12.5px",
+                      fontWeight: 600,
+                      color: "#0369a1",
+                      background: "#f0f9ff",
+                      border: "1px solid #bae6fd",
+                      borderRadius: "6px",
+                      cursor: "pointer",
+                      whiteSpace: "nowrap",
+                    }}
+                    title="Edit Base Price & Dealer Discounts"
+                    onClick={() => setPricingItem(x)}
+                  >
+                    ✏️ Price
+                  </button>
+                  <button
+                    type="button"
+                    style={{
+                      padding: "8px 12px",
+                      minHeight: "44px",
+                      fontSize: "12.5px",
+                      fontWeight: 600,
+                      background: "#f8fafc",
+                      border: "1px solid #cbd5e1",
+                      borderRadius: "6px",
+                      cursor: "pointer",
+                      whiteSpace: "nowrap",
+                    }}
+                    title="View item details"
+                    onClick={() => open(x.variant_id)}
+                  >
+                    👁️ View
+                  </button>
                   <button
                     type="button"
                     className="danger"
                     style={{
-                      padding: "4px 8px",
-                      fontSize: "11px",
+                      padding: "8px 12px",
+                      minHeight: "44px",
+                      fontSize: "12.5px",
                       fontWeight: 600,
                       color: "#dc2626",
                       background: "#fef2f2",
                       border: "1px solid #fca5a5",
                       borderRadius: "6px",
                       cursor: "pointer",
+                      whiteSpace: "nowrap",
                     }}
-                    title="Permanently delete item"
+                    title="Delete or Archive item"
                     onClick={() => removeItem(x)}
                   >
                     🗑 Delete
                   </button>
+                </span>
+              </div>
+            );
+          }
+
+          // Dealer Row (non-admin)
+          return (
+            <div
+              key={x.variant_id}
+              className="itemsrow"
+              onClick={() => open(x.variant_id)}
+              role="button"
+              tabIndex={0}
+            >
+              <span className="col-image itemimage">
+                {x.image_key ? (
+                  <img src={imageUrl(x.image_key)} alt="" onError={onImageError} />
+                ) : (
+                  <i>No image</i>
                 )}
+              </span>
+              <span className="col-info">
+                <b>{x.name}</b>
+                <small>{x.variant_name || x.category}</small>
+              </span>
+              <span className="col-brand">
+                <span className="brand-noviq-tag">NOVIQ</span>
+                <small>
+                  {x.category} · {x.subcategory || "—"}
+                </small>
+              </span>
+              <span className="col-sku">
+                <b>{x.sku}</b>
+                <small>
+                  {[a.technology, a.material, a.finish].filter(Boolean).join(" · ") ||
+                    x.series ||
+                    "Base item"}
+                </small>
+              </span>
+              <span className="col-baseprice">
+                {x.dealer_price !== undefined ? (
+                  <div>
+                    <div style={{ display: "flex", alignItems: "baseline", gap: "6px", flexWrap: "wrap" }}>
+                      <b style={{ color: "#0284c7", fontSize: "14.5px" }}>
+                        Buy Ex-GST: {money(x.dealer_price)}
+                      </b>
+                      <small style={{ color: "#64748b", fontSize: "11px", fontWeight: 600 }}>
+                        ({x.dealer_discount}% Disc.)
+                      </small>
+                      <small
+                        style={{
+                          color: "#475569",
+                          fontSize: "11px",
+                        }}
+                      >
+                        · Selling: <b>{money(x.base_price || x.selling_price)}</b>
+                      </small>
+                    </div>
+
+                    <div style={{ display: "flex", gap: "8px", alignItems: "center", flexWrap: "wrap", marginTop: "3px" }}>
+                      <span
+                        style={{
+                          fontSize: "11.5px",
+                          color: "#15803d",
+                          background: "#dcfce7",
+                          border: "1px solid #86efac",
+                          padding: "1px 6px",
+                          borderRadius: "4px",
+                          fontWeight: 700,
+                        }}
+                        title="Your margin earned on selling price (Excl. GST)"
+                      >
+                        Margin: {money((x.base_price || x.selling_price) - (x.dealer_price ?? 0))} ({x.dealer_discount}%)
+                      </span>
+                      <small style={{ color: "#64748b", fontSize: "10.5px" }}>
+                        + {x.tax_rate || 18}% GST at billing ({money(x.dealer_price_with_gst ?? Math.round(Number(x.dealer_price || 0) * (1 + Number(x.tax_rate || 18) / 100) * 100) / 100)})
+                      </small>
+                    </div>
+                  </div>
+                ) : (
+                  <b>{money(x.selling_price)}</b>
+                )}
+              </span>
+              <span className="col-status">
+                <span style={{ fontSize: "12px", color: "#475569" }}>
+                  GST: <b>{x.tax_rate}%</b> {x.warranty ? `· ${x.warranty}` : ""}
+                </span>
+                <em>{x.active ? "Active" : "Inactive"}</em>
+              </span>
+              <span className="col-actions itemactions" onClick={(e) => e.stopPropagation()}>
+                <button
+                  type="button"
+                  style={{
+                    padding: "8px 14px",
+                    minHeight: "44px",
+                    fontSize: "12.5px",
+                    fontWeight: 600,
+                    background: "#f1f5f9",
+                    color: "#0f172a",
+                    border: "1px solid #cbd5e1",
+                    borderRadius: "8px",
+                    cursor: "pointer",
+                    display: "inline-flex",
+                    alignItems: "center",
+                    justifyContent: "center",
+                    gap: "4px",
+                  }}
+                  onClick={() => open(x.variant_id)}
+                >
+                  👁️ View Details
+                </button>
               </span>
             </div>
           );
@@ -401,6 +630,10 @@ export default function ItemsModule({ isAdmin }: { isAdmin: boolean }) {
           d={detail}
           admin={isAdmin}
           close={() => setDetail(null)}
+          onEditPrice={(item) => {
+            setDetail(null);
+            setPricingItem(item);
+          }}
           edit={() => {
             const x = detail.item,
               a =
@@ -437,7 +670,17 @@ export default function ItemsModule({ isAdmin }: { isAdmin: boolean }) {
           archive={() => archive(detail.item)}
           remove={() => removeItem(detail.item)}
         />
-      )}{" "}
+      )}
+      {pricingItem && (
+        <EditPriceModal
+          item={pricingItem}
+          close={() => setPricingItem(null)}
+          onSaved={(m) => {
+            setMsg(m);
+            load();
+          }}
+        />
+      )}
       {edit && (
         <ItemForm
           v={edit}
@@ -457,6 +700,7 @@ function ItemDetail({
   edit,
   archive,
   remove,
+  onEditPrice,
 }: {
   d: R;
   admin: boolean;
@@ -464,6 +708,7 @@ function ItemDetail({
   edit: () => void;
   archive: () => void;
   remove: () => void;
+  onEditPrice?: (item: R) => void;
 }) {
   const x = d.item,
     a =
@@ -506,12 +751,72 @@ function ItemDetail({
                   </span>
                 ))}
             </div>
-            <b className="sellprice">{money(x.selling_price)}</b>
+            {x.dealer_price !== undefined ? (
+              <div style={{ margin: "10px 0", background: "#f0fdf4", border: "1px solid #bbf7d0", padding: "12px 14px", borderRadius: "10px" }}>
+                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", flexWrap: "wrap", gap: "6px" }}>
+                  <span style={{ fontSize: "12px", fontWeight: 700, color: "#166534", textTransform: "uppercase" }}>Dealer Purchase (Ex-GST)</span>
+                  <b className="sellprice" style={{ color: "#0284c7", fontSize: "18px" }}>
+                    {money(x.dealer_price)}
+                  </b>
+                </div>
+                <small style={{ display: "block", color: "#64748b", fontSize: "11px", fontWeight: 500, marginTop: "2px" }}>
+                  Base Selling Price: <b>{money(x.base_price || x.selling_price)}</b> (Excl. GST) · {x.dealer_discount}% Discount
+                </small>
+                <div style={{ fontSize: "12.5px", color: "#475569", marginTop: "8px", borderTop: "1px dashed #cbd5e1", paddingTop: "8px", display: "grid", gridTemplateColumns: "1fr 1fr", gap: "6px" }}>
+                  <div>
+                    <span style={{ color: "#15803d", fontWeight: 700 }}>
+                      Your Margin (Excl. GST): {money((x.base_price || x.selling_price) - (x.dealer_price ?? 0))} ({x.dealer_discount}%)
+                    </span>
+                  </div>
+                  <div>
+                    <span style={{ color: "#64748b" }}>
+                      + {x.tax_rate || 18}% GST at billing: <b>{money(x.dealer_price_with_gst ?? Math.round(Number(x.dealer_price || 0) * (1 + Number(x.tax_rate || 18) / 100) * 100) / 100)}</b>
+                    </span>
+                  </div>
+                </div>
+              </div>
+            ) : (
+              <b className="sellprice">{money(x.selling_price)}</b>
+            )}
             {admin && (
               <p>
                 Buying {money(x.purchase_cost)} · Margin {money(x.margin)} (
                 {Number(x.marginPercent).toFixed(1)}%)
               </p>
+            )}
+            {admin && (
+              <div style={{ marginTop: "12px", padding: "12px 14px", background: "#f8fafc", border: "1px solid #e2e8f0", borderRadius: "10px" }}>
+                <div style={{ fontSize: "11px", fontWeight: 700, color: "#475569", textTransform: "uppercase", letterSpacing: "0.05em", marginBottom: "8px", display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+                  <span>Dealer Pricing &amp; Discounts</span>
+                  <span className="brand-noviq-tag">NOVIQ</span>
+                </div>
+                <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "10px", fontSize: "12.5px" }}>
+                  <div>
+                    <span style={{ color: "#0284c7", fontWeight: 600 }}>Authorised Dealer ({x.auth_discount || 30}%):</span>
+                    <b style={{ display: "block", fontSize: "14.5px", color: "#0284c7", marginTop: "2px" }}>
+                      Buy Ex-GST: {money(x.auth_price)}
+                    </b>
+                    <small style={{ color: "#15803d", display: "block", fontWeight: 600 }}>
+                      Dealer Margin: {money((x.base_price || x.selling_price) - (x.auth_price ?? 0))} ({x.auth_discount}%)
+                    </small>
+                    <small style={{ color: "#64748b", display: "block", fontSize: "10.5px" }}>
+                      With GST: {money(x.auth_price_with_gst ?? Math.round(Number(x.auth_price || 0) * (1 + Number(x.tax_rate || 18) / 100) * 100) / 100)}
+                    </small>
+                  </div>
+                  <div>
+                    <span style={{ color: "#16a34a", fontWeight: 600 }}>Sub Dealer (≤2L: {x.sub_discount_tier1 ?? 20}% / &gt;2L: {x.sub_discount_tier2 ?? 25}%):</span>
+                    <b style={{ display: "block", fontSize: "14.5px", color: "#16a34a", marginTop: "2px" }}>
+                      Ex-GST: {money(x.sub_price_tier1)} / {money(x.sub_price_tier2)}
+                    </b>
+                    <small style={{ color: "#15803d", display: "block", fontWeight: 600 }}>
+                      Margin: {money((x.base_price || x.selling_price) - (x.sub_price_tier1 ?? 0))} ({x.sub_discount_tier1 ?? 20}%) / {money((x.base_price || x.selling_price) - (x.sub_price_tier2 ?? 0))} ({x.sub_discount_tier2 ?? 25}%)
+                    </small>
+                    <small style={{ color: "#64748b", display: "block", fontSize: "10.5px" }}>
+                      With GST: {money(x.sub_price_tier1_with_gst ?? Math.round(Number(x.sub_price_tier1 || 0) * (1 + Number(x.tax_rate || 18) / 100) * 100) / 100)} / {money(x.sub_price_tier2_with_gst ?? Math.round(Number(x.sub_price_tier2 || 0) * (1 + Number(x.tax_rate || 18) / 100) * 100) / 100)}
+                    </small>
+                  </div>
+                </div>
+              </div>
             )}
           </section>
         </div>
@@ -574,6 +879,14 @@ function ItemDetail({
           >
             🗑 Delete
           </button>
+          {onEditPrice && (
+            <button
+              style={{ background: "#f0f9ff", color: "#0369a1", borderColor: "#bae6fd" }}
+              onClick={() => onEditPrice(x)}
+            >
+              ✏️ Edit Pricing & Discounts
+            </button>
+          )}
           <button className="primary" onClick={edit}>
             Edit item & variants
           </button>
@@ -818,6 +1131,333 @@ function ItemForm({
           <button onClick={close} disabled={isUploading}>Cancel</button>
           <button className="primary" onClick={save} disabled={isUploading}>
             {isUploading ? "Uploading photo..." : "Save item"}
+          </button>
+        </footer>
+      </div>
+    </div>
+  );
+}
+
+function EditPriceModal({
+  item,
+  close,
+  onSaved,
+}: {
+  item: R;
+  close: () => void;
+  onSaved: (msg: string) => void;
+}) {
+  const [basePrice, setBasePrice] = useState<string | number>(
+    item.base_price !== undefined ? item.base_price : (item.selling_price || 0)
+  );
+  const [purchaseCost, setPurchaseCost] = useState<string | number>(
+    item.purchase_cost !== undefined ? item.purchase_cost : 0
+  );
+  const [authDiscount, setAuthDiscount] = useState<string | number>(
+    item.auth_discount !== undefined ? item.auth_discount : (item.internal_supplier === "Phlipton" ? 40 : 30)
+  );
+  const [subTier1, setSubTier1] = useState<string | number>(
+    item.sub_discount_tier1 !== undefined ? item.sub_discount_tier1 : 20
+  );
+  const [subTier2, setSubTier2] = useState<string | number>(
+    item.sub_discount_tier2 !== undefined ? item.sub_discount_tier2 : 25
+  );
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState("");
+
+  const numBase = Math.max(0, Number(basePrice) || 0);
+  const numCost = Math.max(0, Number(purchaseCost) || 0);
+  const numAuthDisc = Math.min(100, Math.max(0, Number(authDiscount) || 0));
+  const numSubTier1 = Math.min(100, Math.max(0, Number(subTier1) || 0));
+  const numSubTier2 = Math.min(100, Math.max(0, Number(subTier2) || 0));
+
+  // Live Recalculations
+  const taxRate = Number(item.variant_tax || item.tax_rate || 18);
+  const authPrice = Math.round(numBase * (1 - numAuthDisc / 100));
+  const authSavings = numBase - authPrice;
+  const authPriceWithGst = Math.round(authPrice * (1 + taxRate / 100) * 100) / 100;
+  // Selling price is without GST; dealer margin is shown without GST
+  const authDealerMargin = numBase - authPrice;
+
+  const subPrice1 = Math.round(numBase * (1 - numSubTier1 / 100));
+  const subSavings1 = numBase - subPrice1;
+  const subPrice1WithGst = Math.round(subPrice1 * (1 + taxRate / 100) * 100) / 100;
+  const subDealerMargin1 = numBase - subPrice1;
+
+  const subPrice2 = Math.round(numBase * (1 - numSubTier2 / 100));
+  const subSavings2 = numBase - subPrice2;
+  const subPrice2WithGst = Math.round(subPrice2 * (1 + taxRate / 100) * 100) / 100;
+  const subDealerMargin2 = numBase - subPrice2;
+
+  const margin = numBase - numCost;
+  const marginPercent = numBase > 0 ? (margin / numBase) * 100 : 0;
+
+  const handleResetDefaults = () => {
+    const defaultAuth = item.internal_supplier === "Phlipton" ? 40 : 30;
+    setAuthDiscount(defaultAuth);
+    setSubTier1(20);
+    setSubTier2(25);
+  };
+
+  const handleSave = async () => {
+    if (numBase <= 0) {
+      setError("Please enter a valid base selling price (greater than 0).");
+      return;
+    }
+    setSaving(true);
+    setError("");
+    try {
+      const res = await fetch("/api/products", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          variantId: item.variant_id,
+          action: "update_pricing",
+          sellingPrice: numBase,
+          purchaseCost: numCost,
+          dealerDiscounts: {
+            authorizedDiscount: numAuthDisc,
+            subDiscountTier1: numSubTier1,
+            subDiscountTier2: numSubTier2,
+          },
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setError(data.error || "Failed to update pricing");
+        setSaving(false);
+        return;
+      }
+      onSaved(`Updated pricing and dealer discounts for "${item.name}".`);
+      close();
+    } catch (err: any) {
+      setError(err?.message || "Failed to save pricing");
+      setSaving(false);
+    }
+  };
+
+  return (
+    <div className="modalback" onMouseDown={(e) => e.target === e.currentTarget && close()}>
+      <div className="itemmodal" style={{ maxWidth: "780px" }}>
+        <header>
+          <div>
+            <div style={{ display: "flex", alignItems: "center", gap: "8px", marginBottom: "4px" }}>
+              <span className="brand-noviq-tag">NOVIQ</span>
+              <span style={{ fontSize: "11px", color: "#64748b" }}>SKU: {item.sku}</span>
+              {item.internal_supplier === "Phlipton" ? (
+                <span className="supplier-badge-admin supplier-badge-phlipton">Supplier: Phlipton (Cat A)</span>
+              ) : item.internal_supplier === "Varni" ? (
+                <span className="supplier-badge-admin supplier-badge-varni">Supplier: Varni (Cat B)</span>
+              ) : (
+                <span className="supplier-badge-admin supplier-badge-std">Supplier: Standard</span>
+              )}
+            </div>
+            <h2>Edit Base Price & Dealer Discounts</h2>
+            <p>{item.name} {item.variant_name ? `(${item.variant_name})` : ""}</p>
+          </div>
+          <button onClick={close}>×</button>
+        </header>
+
+        <div style={{ padding: "20px 26px", display: "flex", flexDirection: "column", gap: "18px" }}>
+          {error && (
+            <div style={{ padding: "10px 14px", background: "#fef2f2", color: "#dc2626", border: "1px solid #fecaca", borderRadius: "8px", fontSize: "13px" }}>
+              ⚠ {error}
+            </div>
+          )}
+
+          <div style={{ display: "grid", gridTemplateColumns: "1.1fr 1fr", gap: "20px" }}>
+            {/* Form Inputs */}
+            <div style={{ display: "flex", flexDirection: "column", gap: "14px" }}>
+              <div style={{ fontSize: "12px", fontWeight: 700, color: "#334155", textTransform: "uppercase", letterSpacing: "0.05em" }}>
+                1. Price & Discount Settings
+              </div>
+
+              <label style={{ display: "flex", flexDirection: "column", gap: "4px" }}>
+                <span style={{ fontSize: "12px", fontWeight: 600, color: "#0f172a" }}>Base Selling Price (₹) *</span>
+                <input
+                  type="number"
+                  min="0"
+                  step="1"
+                  value={basePrice}
+                  onChange={(e) => setBasePrice(e.target.value)}
+                  style={{ padding: "8px 12px", border: "1px solid #cbd5e1", borderRadius: "8px", fontSize: "14px", fontWeight: 600 }}
+                  placeholder="e.g. 5000"
+                />
+                <small style={{ fontSize: "11px", color: "#64748b" }}>Source of truth MRP for dealer discounts</small>
+              </label>
+
+              <label style={{ display: "flex", flexDirection: "column", gap: "4px" }}>
+                <span style={{ fontSize: "12px", fontWeight: 600, color: "#0f172a" }}>Buying / Purchase Cost (₹)</span>
+                <input
+                  type="number"
+                  min="0"
+                  step="1"
+                  value={purchaseCost}
+                  onChange={(e) => setPurchaseCost(e.target.value)}
+                  style={{ padding: "8px 12px", border: "1px solid #cbd5e1", borderRadius: "8px", fontSize: "14px" }}
+                  placeholder="e.g. 2500"
+                />
+                <small style={{ fontSize: "11px", color: "#64748b" }}>Admin purchase cost for margin calculation</small>
+              </label>
+
+              <label style={{ display: "flex", flexDirection: "column", gap: "4px" }}>
+                <span style={{ fontSize: "12px", fontWeight: 600, color: "#0369a1" }}>Authorised Dealer Discount (%)</span>
+                <input
+                  type="number"
+                  min="0"
+                  max="100"
+                  step="1"
+                  value={authDiscount}
+                  onChange={(e) => setAuthDiscount(e.target.value)}
+                  style={{ padding: "8px 12px", border: "1px solid #0284c7", borderRadius: "8px", fontSize: "14px", fontWeight: 600 }}
+                />
+                <small style={{ fontSize: "11px", color: "#64748b" }}>
+                  Category default: {item.internal_supplier === "Phlipton" ? "40% (Phlipton rule)" : "30% (Varni rule)"}
+                </small>
+              </label>
+
+              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "10px" }}>
+                <label style={{ display: "flex", flexDirection: "column", gap: "4px" }}>
+                  <span style={{ fontSize: "11.5px", fontWeight: 600, color: "#166534" }}>Sub Dealer (≤ ₹2L) %</span>
+                  <input
+                    type="number"
+                    min="0"
+                    max="100"
+                    step="1"
+                    value={subTier1}
+                    onChange={(e) => setSubTier1(e.target.value)}
+                    style={{ padding: "8px 10px", border: "1px solid #16a34a", borderRadius: "8px", fontSize: "13px", fontWeight: 600 }}
+                  />
+                  <small style={{ fontSize: "10.5px", color: "#64748b" }}>Default: 20%</small>
+                </label>
+
+                <label style={{ display: "flex", flexDirection: "column", gap: "4px" }}>
+                  <span style={{ fontSize: "11.5px", fontWeight: 600, color: "#15803d" }}>Sub Dealer (&gt; ₹2L) %</span>
+                  <input
+                    type="number"
+                    min="0"
+                    max="100"
+                    step="1"
+                    value={subTier2}
+                    onChange={(e) => setSubTier2(e.target.value)}
+                    style={{ padding: "8px 10px", border: "1px solid #15803d", borderRadius: "8px", fontSize: "13px", fontWeight: 600 }}
+                  />
+                  <small style={{ fontSize: "10.5px", color: "#64748b" }}>Default: 25%</small>
+                </label>
+              </div>
+
+              <button
+                type="button"
+                onClick={handleResetDefaults}
+                style={{
+                  alignSelf: "flex-start",
+                  padding: "6px 12px",
+                  fontSize: "11.5px",
+                  background: "#f8fafc",
+                  border: "1px solid #cbd5e1",
+                  borderRadius: "6px",
+                  cursor: "pointer",
+                  color: "#475569",
+                  fontWeight: 600,
+                  marginTop: "4px",
+                }}
+              >
+                ↺ Reset to Category Defaults
+              </button>
+            </div>
+
+            {/* Live Recalculation Preview Card */}
+            <div style={{ display: "flex", flexDirection: "column", gap: "12px" }}>
+              <div style={{ fontSize: "12px", fontWeight: 700, color: "#334155", textTransform: "uppercase", letterSpacing: "0.05em" }}>
+                2. Live Calculated Dealer Pricing
+              </div>
+
+              <div className="pricing-preview-box">
+                <div className="pricing-preview-item">
+                  <span style={{ fontSize: "12.5px", color: "#64748b" }}>Base Selling Price (MRP)</span>
+                  <b style={{ fontSize: "16px", color: "#0f172a" }}>{money(numBase)}</b>
+                </div>
+
+                <div className="pricing-preview-item">
+                  <div>
+                    <span style={{ fontSize: "13px", fontWeight: 600, color: "#0284c7" }}>Authorised Dealer Price</span>
+                    <small style={{ display: "block", color: "#64748b", fontSize: "11px" }}>
+                      Ex-GST: {money(authPrice)} ({numAuthDisc}% discount)
+                    </small>
+                    <span style={{ fontSize: "10.5px", color: "#15803d", fontWeight: 700 }}>
+                      Dealer Margin: {money(authDealerMargin)} ({Math.round(numBase > 0 ? (authDealerMargin / numBase) * 100 : 0)}%)
+                    </span>
+                  </div>
+                  <div style={{ textAlign: "right" }}>
+                    <b style={{ fontSize: "15px", color: "#0284c7" }}>{money(authPriceWithGst)}</b>
+                    <small style={{ display: "block", color: "#64748b", fontSize: "10.5px" }}>(incl. {taxRate}% GST)</small>
+                  </div>
+                </div>
+
+                <div className="pricing-preview-item">
+                  <div>
+                    <span style={{ fontSize: "13px", fontWeight: 600, color: "#16a34a" }}>Sub Dealer Price (Tier 1 ≤ ₹2L)</span>
+                    <small style={{ display: "block", color: "#64748b", fontSize: "11px" }}>
+                      Ex-GST: {money(subPrice1)} ({numSubTier1}% discount)
+                    </small>
+                    <span style={{ fontSize: "10.5px", color: "#15803d", fontWeight: 700 }}>
+                      Dealer Margin: {money(subDealerMargin1)}
+                    </span>
+                  </div>
+                  <div style={{ textAlign: "right" }}>
+                    <b style={{ fontSize: "14.5px", color: "#16a34a" }}>{money(subPrice1WithGst)}</b>
+                    <small style={{ display: "block", color: "#64748b", fontSize: "10.5px" }}>(incl. GST)</small>
+                  </div>
+                </div>
+
+                <div className="pricing-preview-item">
+                  <div>
+                    <span style={{ fontSize: "13px", fontWeight: 600, color: "#15803d" }}>Sub Dealer Price (Tier 2 &gt; ₹2L)</span>
+                    <small style={{ display: "block", color: "#64748b", fontSize: "11px" }}>
+                      Ex-GST: {money(subPrice2)} ({numSubTier2}% discount)
+                    </small>
+                    <span style={{ fontSize: "10.5px", color: "#15803d", fontWeight: 700 }}>
+                      Dealer Margin: {money(subDealerMargin2)}
+                    </span>
+                  </div>
+                  <div style={{ textAlign: "right" }}>
+                    <b style={{ fontSize: "14.5px", color: "#15803d" }}>{money(subPrice2WithGst)}</b>
+                    <small style={{ display: "block", color: "#64748b", fontSize: "10.5px" }}>(incl. GST)</small>
+                  </div>
+                </div>
+
+                <div className="pricing-preview-item">
+                  <div>
+                    <span style={{ fontSize: "12.5px", color: "#64748b" }}>Gross Margin (Admin)</span>
+                    <small style={{ display: "block", color: "#64748b", fontSize: "11px" }}>Base Price - Buying Cost</small>
+                  </div>
+                  <span style={{ textAlign: "right" }}>
+                    <b style={{ fontSize: "14px", color: margin >= 0 ? "#16a34a" : "#dc2626" }}>
+                      {money(margin)}
+                    </b>
+                    <small style={{ display: "block", fontSize: "11px", color: "#64748b" }}>
+                      {marginPercent.toFixed(1)}% margin
+                    </small>
+                  </span>
+                </div>
+              </div>
+
+              <div style={{ background: "#f0f9ff", border: "1px solid #bae6fd", borderRadius: "8px", padding: "10px 12px", fontSize: "11.5px", color: "#0369a1", lineHeight: "1.4" }}>
+                🔒 <strong>Confidentiality Notice:</strong> All discount rules, supplier categories, and base prices are stored securely on the server. Dealers only ever see the final product brand <strong>NOVIQ</strong> and their eligible discounted rate.
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <footer>
+          <button type="button" onClick={close} disabled={saving}>Cancel</button>
+          <button
+            type="button"
+            className="primary"
+            onClick={handleSave}
+            disabled={saving}
+          >
+            {saving ? "Saving Changes..." : "💾 Save Pricing & Discounts"}
           </button>
         </footer>
       </div>

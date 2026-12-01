@@ -2,6 +2,8 @@ import type { NextConfig } from "next";
 import path from "node:path";
 import webpack from "webpack";
 
+process.env.NODE_OPTIONS = process.env.NODE_OPTIONS || "--max-old-space-size=4096 --max-semi-space-size=32";
+
 const nextConfig: NextConfig = {
   output: "standalone",
   typescript: { ignoreBuildErrors: true },

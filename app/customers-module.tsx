@@ -42,6 +42,14 @@ const tabs = [
   "Documents",
   "Notes",
 ];
+const dealerTabs = [
+  "Overview",
+  "Contacts",
+  "Quotations",
+  "Invoices",
+  "Documents",
+  "Notes",
+];
 export default function CustomersModule({
   role,
   initialFilter,
@@ -340,17 +348,19 @@ export default function CustomersModule({
           value={filter.city}
           onChange={(e) => setFilter({ ...filter, city: e.target.value })}
         />
-        <select
-          value={filter.assigned}
-          onChange={(e) => setFilter({ ...filter, assigned: e.target.value })}
-        >
-          <option value="">All employees</option>
-          {users.map((x) => (
-            <option key={x.id} value={x.id}>
-              {x.name}
-            </option>
-          ))}
-        </select>
+        {role !== "dealer" && (
+          <select
+            value={filter.assigned}
+            onChange={(e) => setFilter({ ...filter, assigned: e.target.value })}
+          >
+            <option value="">All employees</option>
+            {users.map((x) => (
+              <option key={x.id} value={x.id}>
+                {x.name}
+              </option>
+            ))}
+          </select>
+        )}
       </div>
       <div className="customertable">
         <div className={`customerrow customerhead ${role === "admin" ? "admin" : ""}`}>
@@ -435,7 +445,7 @@ export default function CustomersModule({
               <h2>Add Customer</h2>
               <button onClick={() => setShow(false)}>×</button>
             </header>
-            <CustomerForm v={form} set={setForm} users={users} />
+            <CustomerForm v={form} set={setForm} users={users} role={role} />
             <div className="customeractions">
               <button type="button" disabled={createBusy} onClick={() => setShow(false)}>Cancel</button>
               <button
@@ -556,7 +566,7 @@ export default function CustomersModule({
             )}
           </div>
           <nav>
-            {tabs.map((x) => (
+            {(role === "dealer" ? dealerTabs : tabs).map((x) => (
               <button
                 key={x}
                 className={tab === x ? "active" : ""}
@@ -618,10 +628,12 @@ function CustomerForm({
   v,
   set,
   users,
+  role,
 }: {
   v: R;
   set: (x: R) => void;
   users: R[];
+  role?: string;
 }) {
   const f = (k: string, l: string) => (
     <label>
@@ -674,20 +686,22 @@ function CustomerForm({
       {f("pincode", "Pincode")}
       {f("country", "Country")}
       {f("leadSource", "Lead source")}
-      <label>
-        <span>Assigned sales person</span>
-        <select
-          value={v.assignedTo}
-          onChange={(e) => set({ ...v, assignedTo: e.target.value })}
-        >
-          <option value="">Assign to me</option>
-          {users.map((x) => (
-            <option key={x.id} value={x.id}>
-              {x.name}
-            </option>
-          ))}
-        </select>
-      </label>
+      {role !== "dealer" && (
+        <label>
+          <span>Assigned sales person</span>
+          <select
+            value={v.assignedTo}
+            onChange={(e) => set({ ...v, assignedTo: e.target.value })}
+          >
+            <option value="">Assign to me</option>
+            {users.map((x) => (
+              <option key={x.id} value={x.id}>
+                {x.name}
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
       <label>
         <span>Status</span>
         <select

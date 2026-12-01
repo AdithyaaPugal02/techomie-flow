@@ -1,26 +1,134 @@
 import { env } from "cloudflare:workers";
 import { requireUser } from "../../../lib/auth";
 import { variantSku } from "../../../lib/identifiers";
+import {
+  sanitizeProductForDealer,
+  calculateDealerDiscount,
+  calculateDealerPrice,
+  getDealerDiscountConfig,
+  isInternalPhlipton,
+  isInternalVarni,
+  DEFAULT_DEALER_DISCOUNT_CONFIG,
+  DealerDiscountConfig,
+} from "../../../lib/dealer-pricing";
+
 type R = Record<string, unknown>;
-const safe = (r: R, admin: boolean) => {
-  if (admin) {
-    const cost = Number(r.purchase_cost || 0),
-      sell = Number(r.selling_price || 0);
+
+const safe = (
+  r: R,
+  role: string,
+  dealerTier: string = "sub_dealer",
+  customDiscounts?: any,
+  config: DealerDiscountConfig = DEFAULT_DEALER_DISCOUNT_CONFIG
+) => {
+  const sell = Number(r.selling_price || 0);
+  const cost = Number(r.purchase_cost || 0);
+
+  // Extract any item-level dealer discounts
+  let attrs: any = {};
+  try {
+    attrs = typeof r.attributes === "string" ? JSON.parse(r.attributes) : (r.attributes || {});
+  } catch {}
+  const itemDealerDiscounts = r.dealerDiscounts || attrs.dealerDiscounts || null;
+
+  if (role === "admin") {
+    let internalSupplier = "Standard";
+    if (isInternalPhlipton(r)) internalSupplier = "Phlipton";
+    else if (isInternalVarni(r)) internalSupplier = "Varni";
+
+    const taxRate = Number(r.tax_rate || r.variant_tax || r.default_tax || 18);
+
+    const authDiscount = calculateDealerDiscount(r, "authorized", 0, customDiscounts, config);
+    const authPrice = calculateDealerPrice(sell, authDiscount);
+    const authPriceWithGst = Math.round((authPrice * (1 + taxRate / 100)) * 100) / 100;
+    // Selling price is without GST; dealer margin is shown without GST
+    const authDealerMargin = Math.round((sell - authPrice) * 100) / 100;
+    const authDealerMarginPercent = sell > 0 ? Math.round(((sell - authPrice) / sell) * 1000) / 10 : 0;
+
+    const subDiscountTier1 = calculateDealerDiscount(r, "sub_dealer", 0, customDiscounts, config);
+    const subDiscountTier2 = calculateDealerDiscount(r, "sub_dealer", 300000, customDiscounts, config);
+    const subPriceTier1 = calculateDealerPrice(sell, subDiscountTier1);
+    const subPriceTier2 = calculateDealerPrice(sell, subDiscountTier2);
+    const subPriceTier1WithGst = Math.round((subPriceTier1 * (1 + taxRate / 100)) * 100) / 100;
+    const subPriceTier2WithGst = Math.round((subPriceTier2 * (1 + taxRate / 100)) * 100) / 100;
+    const subMarginTier1 = Math.round((sell - subPriceTier1) * 100) / 100;
+    const subMarginTier2 = Math.round((sell - subPriceTier2) * 100) / 100;
+
     return {
       ...r,
+      brand: "NOVIQ",
+      base_price: sell,
+      tax_rate: taxRate,
+      internal_supplier: internalSupplier,
+      auth_discount: authDiscount,
+      auth_price: authPrice,
+      auth_price_with_gst: authPriceWithGst,
+      auth_dealer_margin: authDealerMargin,
+      auth_dealer_margin_percent: authDealerMarginPercent,
+      sub_discount_tier1: subDiscountTier1,
+      sub_discount_tier2: subDiscountTier2,
+      sub_price_tier1: subPriceTier1,
+      sub_price_tier2: subPriceTier2,
+      sub_price_tier1_with_gst: subPriceTier1WithGst,
+      sub_price_tier2_with_gst: subPriceTier2WithGst,
+      sub_margin_tier1: subMarginTier1,
+      sub_margin_tier2: subMarginTier2,
+      dealer_discounts: itemDealerDiscounts,
       margin: sell - cost,
       marginPercent: sell ? (sell > 0 ? ((sell - cost) / sell) * 100 : 0) : 0,
     };
   }
+
+  if (role === "dealer") {
+    const sanitized = sanitizeProductForDealer(r);
+    const taxRate = Number(r.tax_rate || r.variant_tax || r.default_tax || 18);
+    const dealerDiscount = calculateDealerDiscount(r, dealerTier, 0, customDiscounts, config);
+    const dealerPrice = calculateDealerPrice(sell, dealerDiscount);
+    const dealerGstAmount = Math.round(((dealerPrice * taxRate) / 100) * 100) / 100;
+    const dealerPriceWithGst = Math.round((dealerPrice + dealerGstAmount) * 100) / 100;
+    // Selling price is without GST; dealer margin is shown without GST
+    const dealerMargin = Math.round((sell - dealerPrice) * 100) / 100;
+    const dealerMarginPercent = sell > 0 ? Math.round(((sell - dealerPrice) / sell) * 1000) / 10 : 0;
+
+    return {
+      ...sanitized,
+      brand: "NOVIQ",
+      base_price: sell,
+      tax_rate: taxRate,
+      dealer_discount: dealerDiscount,
+      dealer_price: dealerPrice,
+      dealer_gst_amount: dealerGstAmount,
+      dealer_price_with_gst: dealerPriceWithGst,
+      dealer_margin: dealerMargin,
+      dealer_margin_percent: dealerMarginPercent,
+    };
+  }
+
   const { purchase_cost, minimum_price, ...rest } = r;
-  return rest;
+  return { ...rest, brand: "NOVIQ" };
 };
 export async function GET(req: Request) {
   try {
     const u = await requireUser(),
       x = new URL(req.url),
       id = x.searchParams.get("id"),
-      admin = u.role === "admin";
+      role = u.role,
+      admin = role === "admin",
+      isDealer = role === "dealer";
+
+    let dealerTier = "sub_dealer";
+    let customDiscounts: any = null;
+    let discountConfig: DealerDiscountConfig | undefined;
+
+    if (isDealer || admin) {
+      discountConfig = await getDealerDiscountConfig();
+      if (isDealer) {
+        const perms = typeof u.permissions === "string" ? JSON.parse(u.permissions || "{}") : (u.permissions || {});
+        dealerTier = perms?.dealerTier || "sub_dealer";
+        customDiscounts = perms?.customDiscounts || null;
+      }
+    }
+
     if (id) {
       const item = await env.DB.prepare(
         "SELECT p.*,v.id variant_id,v.name variant_name,v.sku,v.attributes,v.selling_price,v.minimum_price,v.purchase_cost,v.tax_rate variant_tax,v.hsn variant_hsn,v.warranty variant_warranty,v.image_key,v.active variant_active FROM products p JOIN variants v ON v.product_id=p.id WHERE v.id=?",
@@ -35,7 +143,7 @@ export async function GET(req: Request) {
           )
             .bind(item.id)
             .all<R>()
-        ).results.map((r) => safe(r, admin)),
+        ).results.map((r) => safe(r, role, dealerTier, customDiscounts, discountConfig)),
         usage = admin
           ? (
               await env.DB.prepare(
@@ -45,7 +153,7 @@ export async function GET(req: Request) {
                 .all()
             ).results
           : [];
-      return Response.json({ item: safe(item, admin), variants, usage });
+      return Response.json({ item: safe(item, role, dealerTier, customDiscounts, discountConfig), variants, usage });
     }
     const p = Math.max(1, Number(x.searchParams.get("page") || 1)),
       reqLimit = Number(x.searchParams.get("limit")),
@@ -159,10 +267,13 @@ export async function GET(req: Request) {
         )
           .bind(...args, limit, (p - 1) * limit)
           .all<R>()
-      ).results.map((r) => safe(r, admin));
+      ).results.map((r) => safe(r, role, dealerTier, customDiscounts, discountConfig));
     const filters = await env.DB.prepare(
       "SELECT DISTINCT category,subcategory,brand FROM products ORDER BY category,subcategory,brand",
     ).all();
+    const cleanFilters = isDealer
+      ? (filters.results as R[]).map((f) => ({ ...f, brand: "NOVIQ" }))
+      : filters.results;
 
     if (x.searchParams.get("grouped") === "1" || x.searchParams.get("grouped") === "true") {
       const modelsMap = new Map<string, R>();
@@ -178,7 +289,7 @@ export async function GET(req: Request) {
             name: r.name,
             category: r.category,
             subcategory: r.subcategory,
-            brand: r.brand,
+            brand: isDealer ? "NOVIQ" : r.brand,
             series: r.series,
             module: attrs.module || "",
             short_description: r.short_description,
@@ -209,8 +320,23 @@ export async function GET(req: Request) {
           technology: tech,
           material: mat,
           selling_price: Number(r.selling_price),
-          purchase_cost: Number(r.purchase_cost || 0),
-          margin: Number(r.margin || 0),
+          ...(isDealer
+            ? {
+                dealer_discount: r.dealer_discount,
+                dealer_price: r.dealer_price,
+                dealer_gst_amount: r.dealer_gst_amount,
+                dealer_price_with_gst: r.dealer_price_with_gst,
+                dealer_margin: r.dealer_margin,
+                dealer_margin_percent: r.dealer_margin_percent,
+              }
+            : {
+                purchase_cost: Number(r.purchase_cost || 0),
+                margin: Number(r.margin || 0),
+                auth_price_with_gst: r.auth_price_with_gst,
+                auth_dealer_margin: r.auth_dealer_margin,
+                sub_price_tier1_with_gst: r.sub_price_tier1_with_gst,
+                sub_price_tier2_with_gst: r.sub_price_tier2_with_gst,
+              }),
           tax_rate: Number(r.tax_rate || r.default_tax || 18),
           warranty: r.warranty || r.default_warranty || "",
           image_key: r.image_key,
@@ -226,7 +352,7 @@ export async function GET(req: Request) {
           total: count?.total || 0,
           pages: Math.ceil((count?.total || 0) / limit),
         },
-        filters: filters.results,
+        filters: cleanFilters,
       });
     }
 
@@ -238,7 +364,7 @@ export async function GET(req: Request) {
         total: count?.total || 0,
         pages: Math.ceil((count?.total || 0) / limit),
       },
-      filters: filters.results,
+      filters: cleanFilters,
     });
   } catch (e) {
     return e instanceof Response
@@ -333,6 +459,39 @@ export async function PATCH(req: Request) {
         .bind(id)
         .first<{ product_id: number }>();
     if (!v) return Response.json({ error: "Item not found" }, { status: 404 });
+    if (p.action === "update_pricing") {
+      const sellingPrice = Number(p.sellingPrice);
+      if (!(sellingPrice >= 0)) return Response.json({ error: "Valid selling price is required" }, { status: 400 });
+      const purchaseCost = p.purchaseCost !== undefined && p.purchaseCost !== null && p.purchaseCost !== "" ? Number(p.purchaseCost) : undefined;
+      const existing = await env.DB.prepare("SELECT attributes, purchase_cost FROM variants WHERE id=?").bind(id).first<R>();
+      let attrs: any = {};
+      try {
+        attrs = typeof existing?.attributes === "string" ? JSON.parse(existing.attributes) : (existing?.attributes || {});
+      } catch {}
+
+      if (p.dealerDiscounts !== undefined) {
+        attrs.dealerDiscounts = {
+          authorizedDiscount: p.dealerDiscounts?.authorizedDiscount !== undefined && p.dealerDiscounts?.authorizedDiscount !== "" ? Number(p.dealerDiscounts.authorizedDiscount) : undefined,
+          subDiscountTier1: p.dealerDiscounts?.subDiscountTier1 !== undefined && p.dealerDiscounts?.subDiscountTier1 !== "" ? Number(p.dealerDiscounts.subDiscountTier1) : undefined,
+          subDiscountTier2: p.dealerDiscounts?.subDiscountTier2 !== undefined && p.dealerDiscounts?.subDiscountTier2 !== "" ? Number(p.dealerDiscounts.subDiscountTier2) : undefined,
+        };
+      }
+
+      const costToSave = purchaseCost !== undefined ? purchaseCost : Number(existing?.purchase_cost || 0);
+
+      await env.DB.prepare(
+        "UPDATE variants SET selling_price=?, purchase_cost=?, attributes=? WHERE id=?"
+      ).bind(sellingPrice, costToSave, JSON.stringify(attrs), id).run();
+
+      await env.DB.prepare("UPDATE products SET updated_at=? WHERE id=?")
+        .bind(new Date().toISOString(), v.product_id).run();
+
+      await env.DB.prepare(
+        "INSERT INTO audit_log(user_id,action,entity_type,entity_id,created_at)VALUES(?,'item_pricing_updated','variant',?,?)"
+      ).bind(u.id, String(id), new Date().toISOString()).run();
+
+      return Response.json({ ok: true, variantId: id, sellingPrice, purchaseCost: costToSave, attributes: attrs });
+    }
     if (p.action === "archive") {
       const used = await env.DB.prepare(
         "SELECT 1 FROM quotation_items WHERE variant_id=? LIMIT 1",
@@ -424,17 +583,50 @@ export async function DELETE(req: Request) {
     const variantId = url.searchParams.get("variantId") || url.searchParams.get("id");
     if (!variantId) return Response.json({ error: "Item variant ID is required" }, { status: 400 });
     const id = Number(variantId);
-    const v = await env.DB.prepare("SELECT product_id FROM variants WHERE id=?").bind(id).first<{ product_id: number }>();
+    const v = await env.DB.prepare("SELECT product_id, sku FROM variants WHERE id=?").bind(id).first<{ product_id: number; sku: string }>();
     if (!v) return Response.json({ error: "Item not found" }, { status: 404 });
+
+    // Check whether the item is referenced in existing quotations or invoices
+    const qCount = await env.DB.prepare("SELECT COUNT(*) n FROM quotation_items WHERE variant_id=?").bind(id).first<{ n: number }>().catch(() => ({ n: 0 }));
+    let invCount: any = { n: 0 };
+    try {
+      invCount = await env.DB.prepare("SELECT COUNT(*) n FROM tax_invoice_items WHERE sku=?").bind(v.sku).first<{ n: number }>();
+    } catch {}
+
+    const quoteRef = Number(qCount?.n || 0);
+    const invRef = Number(invCount?.n || 0);
+    const isReferenced = quoteRef > 0 || invRef > 0;
+
+    if (isReferenced) {
+      // Preserve historical transactions and snapshots: deactivate/archive instead of cascade deleting
+      await env.DB.prepare("UPDATE variants SET active=0 WHERE id=?").bind(id).run();
+      const activeVariants = await env.DB.prepare("SELECT COUNT(*) n FROM variants WHERE product_id=? AND active=1").bind(v.product_id).first<{ n: number }>();
+      if (!activeVariants?.n) {
+        await env.DB.prepare("UPDATE products SET active=0, updated_at=? WHERE id=?").bind(new Date().toISOString(), v.product_id).run();
+      }
+      await env.DB.prepare(
+        "INSERT INTO audit_log(user_id,action,entity_type,entity_id,created_at)VALUES(?,'item_deactivated_has_history','variant',?,?)"
+      ).bind(u.id, String(id), new Date().toISOString()).run();
+
+      return Response.json({
+        ok: true,
+        archived: true,
+        referenced: true,
+        message: `Item is referenced in ${quoteRef} quotation(s) and ${invRef} invoice(s). It has been deactivated to preserve historical transactions and their original pricing.`
+      });
+    }
+
+    // Item has no historical references: safe to permanently delete
     const otherVariants = await env.DB.prepare("SELECT COUNT(*) n FROM variants WHERE product_id=? AND id!=?").bind(v.product_id, id).first<{ n: number }>();
     await env.DB.prepare("DELETE FROM variants WHERE id=?").bind(id).run();
     if (!otherVariants?.n) {
       await env.DB.prepare("DELETE FROM products WHERE id=?").bind(v.product_id).run();
     }
     await env.DB.prepare(
-      "INSERT INTO audit_log(user_id,action,entity_type,entity_id,created_at)VALUES(?,'item_deleted','product',?,?)"
+      "INSERT INTO audit_log(user_id,action,entity_type,entity_id,created_at)VALUES(?,'item_deleted','variant',?,?)"
     ).bind(u.id, String(id), new Date().toISOString()).run();
-    return Response.json({ ok: true });
+
+    return Response.json({ ok: true, deleted: true, message: "Item deleted successfully." });
   } catch (e) {
     return e instanceof Response ? e : Response.json({ error: e instanceof Error ? e.message : "Unable to delete item" }, { status: 500 });
   }

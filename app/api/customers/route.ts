@@ -9,11 +9,99 @@ const log = (u: string, a: string, id: string) =>
   )
     .bind(u, a, "customer", id, t())
     .run();
+
 export async function GET(req: Request) {
   try {
-    const u = await requireUser(["admin", "crm", "sales", "technician"]),
+    const u = await requireUser(["admin", "crm", "sales", "technician", "dealer"]),
       url = new URL(req.url),
       id = url.searchParams.get("id");
+
+    // -------------------------------------------------------------
+    // DEALER DATA SEPARATION: Dealer requests access dealer_customers
+    // -------------------------------------------------------------
+    if (u.role === "dealer") {
+      if (id) {
+        const c = await env.DB.prepare(
+          "SELECT c.*, u.name assigned_name FROM dealer_customers c LEFT JOIN users u ON u.id=c.dealer_id WHERE c.id=? AND c.dealer_id=?"
+        ).bind(id, u.id).first<R>();
+        if (!c) return Response.json({ error: "Customer not found or access denied" }, { status: 404 });
+
+        const [contacts, sites, quotes, invoices, notes] = await Promise.all([
+          env.DB.prepare("SELECT * FROM dealer_customer_contacts WHERE customer_id=? AND dealer_id=? AND active=1 ORDER BY primary_contact DESC, name").bind(id, u.id).all<R>(),
+          env.DB.prepare("SELECT * FROM dealer_customer_sites WHERE customer_id=? AND dealer_id=? AND archived=0 ORDER BY name").bind(id, u.id).all<R>(),
+          env.DB.prepare("SELECT q.*, s.name site_name FROM dealer_quotations q LEFT JOIN dealer_customer_sites s ON s.id=q.site_id WHERE q.customer_id=? AND q.dealer_id=? AND q.archived=0 ORDER BY q.created_at DESC").bind(id, u.id).all<R>(),
+          env.DB.prepare("SELECT i.*, 0 as paid FROM dealer_invoices i WHERE i.customer_id=? AND i.dealer_id=? ORDER BY i.invoice_date DESC").bind(id, u.id).all<R>(),
+          env.DB.prepare("SELECT n.*, u.name author FROM dealer_customer_notes n LEFT JOIN users u ON u.id=n.created_by WHERE n.customer_id=? AND n.dealer_id=? ORDER BY n.created_at DESC").bind(id, u.id).all<R>(),
+        ]);
+
+        const inv = invoices.results || [];
+        const invoiced = inv.filter((x: any) => x.status !== "Draft" && x.status !== "Cancelled").reduce((a: number, x: any) => a + Number(x.grand_total || 0), 0);
+        return Response.json({
+          customer: { ...c, tags: c.tags ? (typeof c.tags === "string" ? JSON.parse(c.tags as string) : c.tags) : [] },
+          contacts: contacts.results || [],
+          sites: sites.results || [],
+          leads: [],
+          quotations: quotes.results || [],
+          invoices: inv.map((x: any) => ({ ...x, balance: Number(x.grand_total || 0) })),
+          projects: [],
+          payments: [],
+          warranties: [],
+          service: [],
+          amc: [],
+          notes: notes.results || [],
+          documents: [],
+          activity: [],
+          summary: {
+            sites: (sites.results || []).length,
+            quoted: (quotes.results || []).reduce((a: number, x: any) => a + Number(x.total || 0), 0),
+            accepted: (quotes.results || []).filter((x: any) => ["accepted", "won", "invoiced"].includes(String(x.status).toLowerCase())).reduce((a: number, x: any) => a + Number(x.total || 0), 0),
+            invoiced,
+            received: 0,
+            pending: invoiced,
+            overdue: 0,
+            activeProjects: 0,
+            completedProjects: 0,
+            openService: 0,
+          },
+        });
+      }
+
+      // Dealer list query
+      const q = url.searchParams.get("q") || "",
+        status = url.searchParams.get("status") || "",
+        city = url.searchParams.get("city") || "",
+        where = ["c.archived=0", "c.dealer_id=?"],
+        args: unknown[] = [u.id];
+      if (q) {
+        where.push("(c.customer_code LIKE ? OR c.name LIKE ? OR c.display_name LIKE ? OR c.phone LIKE ? OR c.whatsapp LIKE ? OR c.email LIKE ? OR c.gstin LIKE ?)");
+        for (let i = 0; i < 7; i++) args.push(`%${q}%`);
+      }
+      if (status) {
+        where.push("c.status=?");
+        args.push(status);
+      }
+      if (city) {
+        where.push("c.city LIKE ?");
+        args.push(`%${city}%`);
+      }
+      const rows = (
+        await env.DB.prepare(
+          `SELECT c.*, u.name assigned_name, (SELECT COUNT(*) FROM dealer_customer_sites s WHERE s.customer_id=c.id AND s.archived=0) site_count, (SELECT COALESCE(SUM(i.grand_total),0) FROM dealer_invoices i WHERE i.customer_id=c.id AND i.status NOT IN ('Draft','Cancelled')) invoiced, 0 as received FROM dealer_customers c LEFT JOIN users u ON u.id=c.dealer_id WHERE ${where.join(" AND ")} ORDER BY c.created_at DESC LIMIT 500`
+        ).bind(...args).all<R>()
+      ).results;
+
+      return Response.json({
+        customers: rows.map((x) => ({
+          ...x,
+          balance: Number(x.invoiced || 0),
+        })),
+        users: [{ id: u.id, name: u.name, role: u.role }],
+      });
+    }
+
+    // -------------------------------------------------------------
+    // TECHOMIE'S PRIMARY CUSTOMER DATABASE (Admin, CRM, Sales, Tech)
+    // -------------------------------------------------------------
     if (id) {
       try {
         const consolidated = await env.DB.prepare(`
@@ -94,6 +182,7 @@ export async function GET(req: Request) {
         env.DB.prepare(sql)
           .bind(...Array((sql.match(/\?/g) || []).length).fill(id))
           .all<R>();
+
       const [
         contacts,
         sites,
@@ -118,12 +207,8 @@ export async function GET(req: Request) {
         q(
           "SELECT l.*,u.name assigned_name FROM leads l LEFT JOIN users u ON u.id=l.assigned_to WHERE l.customer_id=? AND l.archived=0 ORDER BY l.created_at DESC",
         ),
-        q(
-          "SELECT q.*,s.name site_name FROM quotations q LEFT JOIN customer_sites s ON s.id=q.site_id WHERE q.customer_id=? ORDER BY q.created_at DESC",
-        ),
-        q(
-          "SELECT i.*,COALESCE((SELECT SUM(p.amount)FROM invoice_payments p WHERE p.invoice_id=i.id),0)paid FROM tax_invoices i WHERE i.customer_id=? ORDER BY i.invoice_date DESC",
-        ),
+        q("SELECT q.*,s.name site_name FROM quotations q LEFT JOIN customer_sites s ON s.id=q.site_id WHERE q.customer_id=? ORDER BY q.created_at DESC"),
+        q("SELECT i.*,COALESCE((SELECT SUM(p.amount)FROM invoice_payments p WHERE p.invoice_id=i.id),0)paid FROM tax_invoices i WHERE i.customer_id=? ORDER BY i.invoice_date DESC"),
         q(
           "SELECT p.*,s.name site_name,u.name manager_name FROM projects p LEFT JOIN customer_sites s ON s.id=p.site_id LEFT JOIN users u ON u.id=p.manager_id WHERE p.customer_id=? AND p.archived=0 ORDER BY p.updated_at DESC",
         ),
@@ -207,6 +292,7 @@ export async function GET(req: Request) {
         },
       });
     }
+
     const q = url.searchParams.get("q") || "",
       status = url.searchParams.get("status") || "",
       city = url.searchParams.get("city") || "",
@@ -240,7 +326,7 @@ export async function GET(req: Request) {
     ).results;
     const users = (
       await env.DB.prepare(
-        "SELECT id,name,role FROM users WHERE active=1 ORDER BY name",
+        "SELECT id,name,role FROM users WHERE active=1 AND role!='dealer' ORDER BY name",
       ).all()
     ).results;
     return Response.json({
@@ -261,20 +347,129 @@ export async function GET(req: Request) {
         );
   }
 }
+
 export async function POST(req: Request) {
   try {
-    const u = await requireUser(["admin", "crm", "sales"]),
+    const u = await requireUser(["admin", "crm", "sales", "dealer"]),
       p = (await req.json()) as R;
-    if (!p.name || !p.phone)
+    const phone = p.phone?.trim() || "0000000000";
+    if (!p.name?.trim())
       return Response.json(
-        { error: "Customer name and phone are required" },
+        { error: "Customer name is required" },
         { status: 400 },
       );
+
+    // -------------------------------------------------------------
+    // DEALER CUSTOMER CREATION -> dealer_customers
+    // -------------------------------------------------------------
+    if (u.role === "dealer") {
+      const dup = await env.DB.prepare(
+        "SELECT id,customer_code,name,phone,email,gstin FROM dealer_customers WHERE archived=0 AND dealer_id=? AND (phone=? OR (?!='' AND email=?) OR (?!='' AND gstin=?) OR lower(name)=lower(?)) LIMIT 5"
+      ).bind(u.id, phone, p.email || "", p.email || "", p.gstin || "", p.gstin || "", p.name).all();
+
+      if (dup.results.length && !p.allowDuplicate)
+        return Response.json(
+          { error: "Possible duplicate customer found in your records", duplicates: dup.results },
+          { status: 409 },
+        );
+
+      const now = t();
+      const row = await env.DB.prepare(
+        "INSERT INTO dealer_customers(customer_code,customer_type,name,display_name,primary_contact,phone,whatsapp,email,alternate_phone,gstin,pan,billing_address,city,state,pincode,country,lead_source,assigned_to,dealer_id,status,notes,tags,archived,created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,0,?) RETURNING id"
+      ).bind(
+        null,
+        p.customerType || "Individual",
+        p.name,
+        p.displayName || p.name,
+        p.primaryContact || p.name,
+        phone,
+        p.whatsapp || null,
+        p.email || null,
+        p.alternatePhone || null,
+        p.gstin || null,
+        p.pan || null,
+        p.billingAddress || null,
+        p.city || null,
+        p.state || "Tamil Nadu",
+        p.pincode || null,
+        p.country || "India",
+        "Dealer Portal",
+        u.id,
+        u.id,
+        p.status || "Prospect",
+        p.notes || null,
+        JSON.stringify(p.tags || []),
+        now,
+      ).first<{ id: number }>();
+
+      const code = `DCUST-${row!.id}`;
+      const contactId = crypto.randomUUID();
+      const siteId = crypto.randomUUID();
+      const siteName = (p.sites && p.sites[0]?.name) || "Primary Site";
+      const siteAddress = (p.sites && p.sites[0]?.address) || p.billingAddress || `${p.city || "Coimbatore"}, ${p.state || "Tamil Nadu"}`;
+      const siteCity = (p.sites && p.sites[0]?.city) || p.city || "Coimbatore";
+      const siteState = (p.sites && p.sites[0]?.state) || p.state || "Tamil Nadu";
+      const sitePincode = (p.sites && p.sites[0]?.pincode) || p.pincode || null;
+
+      await Promise.all([
+        env.DB.prepare("UPDATE dealer_customers SET customer_code=? WHERE id=?").bind(code, row!.id).run(),
+        p.primaryContact
+          ? env.DB.prepare(
+              "INSERT INTO dealer_customer_contacts(id,customer_id,dealer_id,name,designation,phone,whatsapp,email,primary_contact,active,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?,1,1,?,?)"
+            ).bind(contactId, row!.id, u.id, p.primaryContact, p.primaryDesignation || null, phone, p.whatsapp || null, p.email || null, now, now).run()
+          : Promise.resolve(),
+        env.DB.prepare(
+          "INSERT INTO dealer_customer_sites(id,dealer_id,customer_id,site_code,name,address,city,state,pincode,status,archived,created_at) VALUES (?,?,?,?,?,?,?,?,?,?,0,?)"
+        ).bind(siteId, u.id, row!.id, `DSITE-${row!.id}`, siteName, siteAddress, siteCity, siteState, sitePincode, "Active", now).run(),
+      ]);
+
+      const customerObj = {
+        id: row!.id,
+        customer_code: code,
+        customerCode: code,
+        customer_type: p.customerType || "Individual",
+        name: p.name,
+        display_name: p.displayName || p.name,
+        primary_contact: p.primaryContact || p.name,
+        phone: p.phone,
+        whatsapp: p.whatsapp || null,
+        email: p.email || null,
+        alternate_phone: p.alternatePhone || null,
+        gstin: p.gstin || null,
+        pan: p.pan || null,
+        billing_address: p.billingAddress || null,
+        city: p.city || null,
+        state: p.state || "Tamil Nadu",
+        pincode: p.pincode || null,
+        country: p.country || "India",
+        lead_source: "Dealer Portal",
+        assigned_to: u.id,
+        assigned_name: u.name,
+        status: p.status || "Prospect",
+        notes: p.notes || null,
+        tags: p.tags || [],
+        archived: 0,
+        created_at: now,
+        invoiced: 0,
+        received: 0,
+        balance: 0,
+        site_count: 0,
+      };
+
+      return Response.json(
+        { customer: customerObj, detail: { customer: customerObj, contacts: [], sites: [], quotations: [], invoices: [] } },
+        { status: 201 },
+      );
+    }
+
+    // -------------------------------------------------------------
+    // TECHOMIE'S PRIMARY CUSTOMER CREATION -> customers table
+    // -------------------------------------------------------------
     const dup = await env.DB.prepare(
       "SELECT id,customer_code,name,phone,email,gstin FROM customers WHERE archived=0 AND(phone=? OR (?!='' AND email=?)OR(?!='' AND gstin=?)OR lower(name)=lower(?))LIMIT 5",
     )
       .bind(
-        p.phone,
+        phone,
         p.email || "",
         p.email || "",
         p.gstin || "",
@@ -297,7 +492,7 @@ export async function POST(req: Request) {
           p.name,
           p.displayName || p.name,
           p.primaryContact || p.name,
-          p.phone,
+          phone,
           p.whatsapp || null,
           p.email || null,
           p.alternatePhone || null,
@@ -319,7 +514,6 @@ export async function POST(req: Request) {
     const code = customerCode(row!.id);
     const contactId = crypto.randomUUID();
 
-    // Run code update, contact insertion and audit log in parallel to save multiple network round-trips
     await Promise.all([
       env.DB.prepare("UPDATE customers SET customer_code=? WHERE id=?")
         .bind(code, row!.id)
@@ -446,13 +640,82 @@ export async function POST(req: Request) {
         );
   }
 }
+
 export async function PATCH(req: Request) {
   try {
-    const u = await requireUser(["admin", "crm", "sales"]),
+    const u = await requireUser(["admin", "crm", "sales", "dealer"]),
       p = (await req.json()) as R,
       id = Number(p.id),
       action = String(p.action || "update"),
       now = t();
+    if (!id) return Response.json({ error: "Customer ID is required" }, { status: 400 });
+
+    // -------------------------------------------------------------
+    // DEALER CUSTOMER PATCH -> dealer_customers, dealer_customer_sites, etc.
+    // -------------------------------------------------------------
+    if (u.role === "dealer") {
+      const cust = await env.DB.prepare(
+        "SELECT id FROM dealer_customers WHERE id=? AND dealer_id=? AND archived=0"
+      ).bind(id, u.id).first();
+      if (!cust) return Response.json({ error: "Customer not found or access denied" }, { status: 404 });
+
+      if (action === "site") {
+        if (!String(p.name || "").trim() || !String(p.address || "").trim())
+          return Response.json({ error: "Project name and address are required" }, { status: 400 });
+        const sid = `DSITE-${Date.now().toString().slice(-6)}-${crypto.randomUUID().slice(0, 4).toUpperCase()}`;
+        const newSiteId = crypto.randomUUID();
+        await env.DB.prepare(
+          "INSERT INTO dealer_customer_sites(id, customer_id, dealer_id, site_code, name, address, city, state, pincode, maps_url, contact_name, contact_phone, property_type, construction_stage, floors, neutral_wire, survey_notes, electrical_readiness, network_details, access_requirements, status, archived, created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,'Active',0,?)"
+        ).bind(
+          newSiteId, id, u.id, sid, p.name, p.address, p.city || null, p.state || "Tamil Nadu", p.pincode || null,
+          p.mapsUrl || null, p.contactName || null, p.contactPhone || null, p.propertyType || null, p.constructionStage || null,
+          JSON.stringify(p.floors || []), p.neutralWire || null, p.surveyNotes || null, p.electricalReadiness || null,
+          p.networkDetails || null, p.accessRequirements || null, now
+        ).run();
+        return Response.json({
+          ok: true,
+          siteCode: sid,
+          id: newSiteId,
+          site: {
+            id: newSiteId, customer_id: id, site_code: sid, name: p.name, address: p.address, city: p.city || null, state: p.state || "Tamil Nadu", pincode: p.pincode || null
+          }
+        });
+      }
+
+      if (action === "contact") {
+        await env.DB.prepare(
+          "INSERT INTO dealer_customer_contacts(id, customer_id, dealer_id, name, designation, phone, whatsapp, email, primary_contact, notes, active, created_at, updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,1,?,?)"
+        ).bind(crypto.randomUUID(), id, u.id, p.name, p.designation || null, p.phone, p.whatsapp || null, p.email || null, p.primary ? 1 : 0, p.notes || null, now, now).run();
+        return Response.json({ ok: true });
+      }
+
+      if (action === "note") {
+        await env.DB.prepare(
+          "INSERT INTO dealer_customer_notes(id, customer_id, dealer_id, site_id, content, private, created_by, created_at, updated_at) VALUES (?,?,?,?,1,?,?,?)"
+        ).bind(crypto.randomUUID(), id, u.id, p.siteId || null, p.content, u.id, now, now).run();
+        return Response.json({ ok: true });
+      }
+
+      if (action === "quickContact") {
+        await env.DB.prepare("UPDATE dealer_customers SET primary_contact=?, phone=COALESCE(?, phone), email=COALESCE(?, email) WHERE id=? AND dealer_id=?").bind(p.contactName || null, p.phone || null, p.email || null, id, u.id).run();
+        return Response.json({ ok: true });
+      }
+
+      // Default update
+      await env.DB.prepare(
+        "UPDATE dealer_customers SET customer_type=?, name=?, display_name=?, primary_contact=?, phone=?, whatsapp=?, email=?, alternate_phone=?, gstin=?, pan=?, billing_address=?, city=?, state=?, pincode=?, country=?, status=?, notes=?, tags=?, updated_at=? WHERE id=? AND dealer_id=?"
+      ).bind(
+        p.customerType || "Individual", p.name, p.displayName || p.name, p.primaryContact || p.name, p.phone,
+        p.whatsapp || null, p.email || null, p.alternatePhone || null, p.gstin || null, p.pan || null,
+        p.billingAddress || null, p.city || null, p.state || "Tamil Nadu", p.pincode || null, p.country || "India",
+        p.status || "Prospect", p.notes || null, JSON.stringify(p.tags || []), now, id, u.id
+      ).run();
+      return Response.json({ ok: true });
+    }
+
+    // -------------------------------------------------------------
+    // TECHOMIE'S PRIMARY CUSTOMER PATCH -> customers table
+    // -------------------------------------------------------------
     if (action === "contact") {
       await env.DB.prepare(
         "INSERT INTO customer_contacts(id,customer_id,name,designation,phone,whatsapp,email,primary_contact,notes,active,created_at,updated_at)VALUES(?,?,?,?,?,?,?,?,?,1,?,?)",
@@ -646,9 +909,39 @@ export async function PATCH(req: Request) {
 
 export async function DELETE(req: Request) {
   try {
-    const user = await requireUser(["admin"]);
-    const id = new URL(req.url).searchParams.get("id");
+    const user = await requireUser(["admin", "dealer"]);
+    const url = new URL(req.url);
+    const id = url.searchParams.get("id");
+    const isDealerCust = url.searchParams.get("dealer") === "1" || user.role === "dealer";
     if (!id) return Response.json({ error: "Customer ID is required" }, { status: 400 });
+
+    if (user.role === "dealer") {
+      const own = await env.DB.prepare(
+        "SELECT id FROM dealer_customers WHERE id=? AND dealer_id=?"
+      ).bind(id, user.id).first();
+      if (!own) return Response.json({ error: "Customer not found or access denied" }, { status: 404 });
+
+      await env.DB.batch([
+        env.DB.prepare("DELETE FROM dealer_customer_contacts WHERE customer_id=? AND dealer_id=?").bind(id, user.id),
+        env.DB.prepare("DELETE FROM dealer_customer_notes WHERE customer_id=? AND dealer_id=?").bind(id, user.id),
+        env.DB.prepare("DELETE FROM dealer_customer_sites WHERE customer_id=? AND dealer_id=?").bind(id, user.id),
+        env.DB.prepare("DELETE FROM dealer_customers WHERE id=? AND dealer_id=?").bind(id, user.id),
+      ]);
+      await log(user.id, "dealer_customer_deleted", String(id));
+      return Response.json({ ok: true });
+    }
+
+    if (isDealerCust) {
+      await env.DB.batch([
+        env.DB.prepare("DELETE FROM dealer_customer_contacts WHERE customer_id=?").bind(id),
+        env.DB.prepare("DELETE FROM dealer_customer_notes WHERE customer_id=?").bind(id),
+        env.DB.prepare("DELETE FROM dealer_customer_sites WHERE customer_id=?").bind(id),
+        env.DB.prepare("DELETE FROM dealer_customers WHERE id=?").bind(id),
+      ]);
+      await log(user.id, "dealer_customer_deleted", String(id));
+      return Response.json({ ok: true });
+    }
+
     await env.DB.batch([
       env.DB.prepare("DELETE FROM customer_contacts WHERE customer_id=?").bind(id),
       env.DB.prepare("DELETE FROM customer_notes WHERE customer_id=?").bind(id),

@@ -763,20 +763,110 @@
   .stagebar::-webkit-scrollbar { display: none; }
   .stagebar article { min-width: 130px; flex: 1 0 auto; }
 }
-@media (max-width: 760px) {
-  .controlroom { padding: 16px 12px; }
-  .controltop { align-items: flex-start; flex-direction: column; gap: 14px; }
-  .quickactions { justify-content: flex-start; width: 100%; }
-  .controlfilters { position: static; }
-  .periodtabs { width: 100%; overflow: auto; }
-  .kpicategories, .controlgrid, .prioritylist, .projectcards { grid-template-columns: 1fr; }
-  .kpicategory > div:last-child { grid-template-columns: 1fr 1fr; }
-  .controlfilters .globalsearch { min-width: 100%; }
+@media (max-width: 768px) {
+  .controlroom {
+    padding: 14px 10px !important;
+  }
+  .controltop {
+    align-items: flex-start !important;
+    flex-direction: column !important;
+    gap: 12px !important;
+  }
+  .controltop h1 {
+    font-size: 24px !important;
+  }
+  .quickactions {
+    display: flex !important;
+    flex-wrap: nowrap !important;
+    overflow-x: auto !important;
+    -webkit-overflow-scrolling: touch;
+    gap: 8px !important;
+    width: 100% !important;
+    padding-bottom: 4px !important;
+  }
+  .quickactions button {
+    flex: 0 0 auto !important;
+    min-height: 44px !important;
+    padding: 8px 16px !important;
+    font-size: 13px !important;
+    font-weight: 700 !important;
+    white-space: nowrap !important;
+    border-radius: 10px !important;
+  }
+  .controlfilters {
+    position: static !important;
+    display: flex !important;
+    flex-direction: column !important;
+    gap: 8px !important;
+    width: 100% !important;
+    background: #f8fafc !important;
+    padding: 12px !important;
+    border-radius: 12px !important;
+    border: 1px solid #e2e8f0 !important;
+  }
+  .periodtabs {
+    display: flex !important;
+    flex-wrap: nowrap !important;
+    overflow-x: auto !important;
+    -webkit-overflow-scrolling: touch;
+    width: 100% !important;
+    gap: 6px !important;
+    padding-bottom: 4px !important;
+  }
+  .periodtabs button {
+    flex: 0 0 auto !important;
+    min-height: 40px !important;
+    padding: 6px 14px !important;
+    font-size: 13px !important;
+    white-space: nowrap !important;
+  }
+  .controlfilters input,
+  .controlfilters select,
+  .controlfilters .globalsearch {
+    width: 100% !important;
+    min-height: 44px !important;
+    font-size: 16px !important;
+    box-sizing: border-box !important;
+  }
+  .kpicategories,
+  .controlgrid,
+  .prioritylist,
+  .projectcards {
+    grid-template-columns: 1fr !important;
+  }
+  .kpicategory > div:last-child {
+    grid-template-columns: repeat(2, 1fr) !important;
+    gap: 8px !important;
+  }
+  .kpicategory button {
+    min-height: 70px !important;
+    padding: 10px 12px !important;
+  }
+  .bigmetrics {
+    grid-template-columns: repeat(2, 1fr) !important;
+    gap: 8px !important;
+  }
+  .bigmetrics button {
+    min-height: 80px !important;
+    padding: 10px 12px !important;
+  }
+  .teamtable {
+    overflow-x: auto !important;
+    -webkit-overflow-scrolling: touch;
+  }
 }
+
 @media (max-width: 480px) {
-  .controlroom { padding: 12px 8px; }
-  .controltop h1 { font-size: 22px; }
-  .kpicategory > div:last-child { grid-template-columns: 1fr; }
-  .controlfilters input, .controlfilters select { width: 100%; min-width: 0; }
-  .quickactions button { flex: 1 1 calc(50% - 6px); text-align: center; }
+  .controlroom {
+    padding: 10px 6px !important;
+  }
+  .controltop h1 {
+    font-size: 20px !important;
+  }
+  .kpicategory > div:last-child {
+    grid-template-columns: 1fr !important;
+  }
+  .bigmetrics {
+    grid-template-columns: 1fr !important;
+  }
 }

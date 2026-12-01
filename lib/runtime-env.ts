@@ -35,7 +35,7 @@ function translate(source: string) {
     .replace(/\bIFNULL\s*\(/gi, "COALESCE(")
     .replace(/\browid\b/gi, "id")
     .replace(
-      /(insert\s+into\s+"(?:activities|audit_log|customers|products|quotations|sites|variants)"\s*\(\s*"id"[^)]*\)\s*values\s*)\(\s*null\s*,/i,
+      /(insert\s+into\s+"?(?:activities|audit_log|customers|products|quotations|sites|variants|dealer_customers|dealer_quotations)"?\s*\(\s*"id"[^)]*\)\s*values\s*)\(\s*null\s*,/i,
       "$1(DEFAULT,",
     )
     .replace(/\s*\bRETURNING\b\s*/gi, " RETURNING ");

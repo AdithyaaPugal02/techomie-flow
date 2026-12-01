@@ -1,5 +1,12 @@
 import { env } from "cloudflare:workers";
 import { requireUser } from "../../../../lib/auth";
+import {
+  calculateDealerDiscount,
+  calculateDealerPrice,
+  getDealerDiscountConfig,
+  sanitizeTextForCustomerAndDealer,
+} from "../../../../lib/dealer-pricing";
+
 type R = Record<string, any>;
 const now = () => new Date().toISOString();
 const parse = (v: any, f: any = {}) => {
@@ -40,18 +47,96 @@ const activity = (u: string, id: number, type: string, text: string) =>
   )
     .bind(String(id), type, text, u, now())
     .run();
+
 export async function GET(req: Request) {
   try {
-    const u = await requireUser(["admin", "crm", "sales"]),
+    const u = await requireUser(["admin", "crm", "sales", "dealer"]),
       x = new URL(req.url),
-      id = Number(x.searchParams.get("id")),
+      id = Number(x.searchParams.get("id"));
+
+    if (u.role === "dealer") {
+      const q = await env.DB.prepare(
+        "SELECT q.*,c.name customer_name,c.phone,c.gstin,c.billing_address,c.primary_contact,s.name site_name,s.address site_address,s.city,s.state,s.pincode,s.contact_name,s.contact_phone,u.name sales_name FROM dealer_quotations q LEFT JOIN dealer_customers c ON c.id=q.customer_id LEFT JOIN dealer_customer_sites s ON s.id=q.site_id LEFT JOIN users u ON u.id=q.sales_id WHERE q.id=? AND (q.dealer_id=? OR q.created_by=? OR q.sales_id=?) AND q.archived=0",
+      )
+        .bind(id, u.id, u.id, u.id)
+        .first<R>();
+
+      if (!q)
+        return Response.json({ error: "Quotation unavailable" }, { status: 404 });
+
+      const [activities, files, revisions, customers, sites] = await Promise.all([
+        env.DB.prepare(
+          "SELECT a.*,u.name user_name FROM activities a LEFT JOIN users u ON u.id=a.created_by WHERE a.entity_type='quotation' AND a.entity_id=? ORDER BY a.created_at DESC",
+        )
+          .bind(String(id))
+          .all(),
+        env.DB.prepare(
+          "SELECT * FROM dealer_quotation_files WHERE quotation_id=? ORDER BY created_at DESC",
+        )
+          .bind(id)
+          .all(),
+        env.DB.prepare(
+          "SELECT id,revision,pdf_key,created_by,created_at FROM dealer_quotation_revisions WHERE quotation_id=? ORDER BY revision DESC",
+        )
+          .bind(id)
+          .all(),
+        env.DB.prepare(
+          "SELECT id,customer_code,name,display_name,phone FROM dealer_customers WHERE archived=0 AND (dealer_id=? OR assigned_to=?) ORDER BY name",
+        )
+          .bind(u.id, u.id)
+          .all(),
+        env.DB.prepare(
+          "SELECT s.id,s.customer_id,s.name,s.address,s.city,s.state,s.contact_name,s.contact_phone FROM dealer_customer_sites s WHERE s.archived=0 AND s.dealer_id=? ORDER BY s.name",
+        )
+          .bind(u.id)
+          .all(),
+      ]);
+
+      const snapshot = parse(q.snapshot);
+      return Response.json({
+        quotation: {
+          ...q,
+          snapshot: redact(snapshot),
+        },
+        activities: activities.results,
+        files: files.results,
+        acceptances: [],
+        revisions: revisions.results,
+        filters: {
+          customers: customers.results,
+          sites: sites.results,
+          users: [{ id: u.id, name: u.name, role: u.role }],
+        },
+        admin: false,
+      });
+    }
+
+    // Non-dealer: Techomie internal workspace
+    let isDealerQuote = false;
+    let q = await env.DB.prepare(
+      "SELECT q.*,c.name customer_name,c.phone,c.gstin,c.billing_address,c.primary_contact,s.name site_name,s.address site_address,s.city,s.state,s.pincode,s.contact_name,s.contact_phone,u.name sales_name FROM quotations q LEFT JOIN customers c ON c.id=q.customer_id LEFT JOIN customer_sites s ON s.id=q.site_id LEFT JOIN users u ON u.id=q.sales_id WHERE q.id=? AND q.archived=0",
+    )
+      .bind(id)
+      .first<R>();
+
+    if (!q && u.role === "admin") {
+      // Admin inspecting a dealer quotation
       q = await env.DB.prepare(
-        "SELECT q.*,c.name customer_name,c.phone,c.gstin,c.billing_address,c.primary_contact,s.name site_name,s.address site_address,s.city,s.state,s.pincode,s.contact_name,s.contact_phone,u.name sales_name FROM quotations q LEFT JOIN customers c ON c.id=q.customer_id LEFT JOIN customer_sites s ON s.id=q.site_id LEFT JOIN users u ON u.id=q.sales_id WHERE q.id=? AND q.archived=0",
+        "SELECT q.*,c.name customer_name,c.phone,c.gstin,c.billing_address,c.primary_contact,s.name site_name,s.address site_address,s.city,s.state,s.pincode,s.contact_name,s.contact_phone,u.name sales_name FROM dealer_quotations q LEFT JOIN dealer_customers c ON c.id=q.customer_id LEFT JOIN dealer_customer_sites s ON s.id=q.site_id LEFT JOIN users u ON u.id=q.sales_id WHERE q.id=? AND q.archived=0",
       )
         .bind(id)
         .first<R>();
+      if (q) isDealerQuote = true;
+    }
+
     if (!q)
       return Response.json({ error: "Quotation unavailable" }, { status: 404 });
+
+    const fileTable = isDealerQuote ? "dealer_quotation_files" : "quotation_files";
+    const revTable = isDealerQuote ? "dealer_quotation_revisions" : "quotation_revisions";
+    const custTable = isDealerQuote ? "dealer_customers" : "customers";
+    const siteTable = isDealerQuote ? "dealer_customer_sites" : "customer_sites";
+
     const [activities, files, acceptances, revisions, customers, sites, users] = await Promise.all([
       env.DB.prepare(
         "SELECT a.*,u.name user_name FROM activities a LEFT JOIN users u ON u.id=a.created_by WHERE a.entity_type='quotation' AND a.entity_id=? ORDER BY a.created_at DESC",
@@ -59,30 +144,33 @@ export async function GET(req: Request) {
         .bind(String(id))
         .all(),
       env.DB.prepare(
-        "SELECT * FROM quotation_files WHERE quotation_id=? ORDER BY created_at DESC",
+        `SELECT * FROM ${fileTable} WHERE quotation_id=? ORDER BY created_at DESC`,
+      )
+        .bind(id)
+        .all(),
+      isDealerQuote
+        ? { results: [] }
+        : env.DB.prepare(
+            "SELECT * FROM quotation_acceptances WHERE quotation_id=? ORDER BY created_at DESC",
+          )
+            .bind(id)
+            .all(),
+      env.DB.prepare(
+        `SELECT id,revision,pdf_key,created_by,created_at FROM ${revTable} WHERE quotation_id=? ORDER BY revision DESC`,
       )
         .bind(id)
         .all(),
       env.DB.prepare(
-        "SELECT * FROM quotation_acceptances WHERE quotation_id=? ORDER BY created_at DESC",
-      )
-        .bind(id)
-        .all(),
-      env.DB.prepare(
-        "SELECT id,revision,pdf_key,created_by,created_at FROM quotation_revisions WHERE quotation_id=? ORDER BY revision DESC",
-      )
-        .bind(id)
-        .all(),
-      env.DB.prepare(
-        "SELECT id,customer_code,name,display_name,phone FROM customers WHERE archived=0 ORDER BY name",
+        `SELECT id,customer_code,name,display_name,phone FROM ${custTable} WHERE archived=0 ORDER BY name`,
       ).all(),
       env.DB.prepare(
-        "SELECT id,customer_id,name,address,city,state,contact_name,contact_phone FROM customer_sites WHERE archived=0 ORDER BY name",
+        `SELECT id,customer_id,name,address,city,state,contact_name,contact_phone FROM ${siteTable} WHERE archived=0 ORDER BY name`,
       ).all(),
       env.DB.prepare(
         "SELECT id,name,role FROM users WHERE active=1 AND role IN('admin','crm','sales') ORDER BY name",
       ).all(),
     ]);
+
     const snapshot = parse(q.snapshot);
     return Response.json({
       quotation: {
@@ -114,18 +202,245 @@ export async function GET(req: Request) {
         );
   }
 }
+
 export async function PATCH(req: Request) {
   try {
-    const u = await requireUser(["admin", "crm", "sales"]),
+    const u = await requireUser(["admin", "crm", "sales", "dealer"]),
       p = (await req.json()) as R,
-      id = Number(p.id),
-      q = await env.DB.prepare(
-        "SELECT * FROM quotations WHERE id=? AND archived=0",
+      id = Number(p.id);
+
+    if (u.role === "dealer") {
+      const q = await env.DB.prepare(
+        "SELECT * FROM dealer_quotations WHERE id=? AND (dealer_id=? OR created_by=? OR sales_id=?) AND archived=0",
       )
-        .bind(id)
+        .bind(id, u.id, u.id, u.id)
         .first<R>();
-    if (!q)
-      return Response.json({ error: "Quotation not found" }, { status: 404 });
+
+      if (!q)
+        return Response.json({ error: "Quotation not found" }, { status: 404 });
+
+      const action = String(p.action || "autosave");
+
+      if (action === "relink") {
+        if (!["Draft", "Revision Required", "Revised", "Pending Internal Approval"].includes(String(q.status)))
+          return Response.json(
+            { error: "This quotation version is locked. Create a revision to change its customer." },
+            { status: 409 },
+          );
+        const customerId = Number(p.customerId), siteId = String(p.siteId || "");
+        if (!customerId || !siteId)
+          return Response.json({ error: "Select both a customer and a project" }, { status: 400 });
+
+        const relation = await env.DB.prepare(
+          "SELECT s.*,c.name customer_name,c.phone,c.gstin,c.billing_address,c.primary_contact FROM dealer_customer_sites s JOIN dealer_customers c ON c.id=s.customer_id WHERE s.id=? AND s.customer_id=? AND s.dealer_id=? AND s.archived=0 AND c.archived=0",
+        ).bind(siteId, customerId, u.id).first<R>();
+        if (!relation)
+          return Response.json({ error: "Select a project that belongs to your customer" }, { status: 409 });
+
+        const snapshot = parse(q.snapshot), details = snapshot.details || {};
+        snapshot.details = {
+          ...details,
+          customer: relation.customer_name,
+          customerName: relation.customer_name,
+          phone: relation.phone,
+          gstin: relation.gstin,
+          billingAddress: relation.billing_address,
+          primaryContact: relation.primary_contact,
+          site: relation.name,
+          siteName: relation.name,
+          siteAddress: relation.address,
+          city: relation.city,
+          state: relation.state,
+          pincode: relation.pincode,
+          contactName: relation.contact_name,
+          contactPhone: relation.contact_phone,
+        };
+        const t = now();
+        await env.DB.prepare(
+          "UPDATE dealer_quotations SET customer_id=?,site_id=?,snapshot=?,updated_at=? WHERE id=?",
+        ).bind(customerId, siteId, JSON.stringify(snapshot), t, id).run();
+        await activity(u.id, id, "Customer / Site Updated", `${relation.customer_name} · ${relation.name}`);
+        await audit(u.id, "quote_customer_site_updated", id);
+        return Response.json({ ok: true, savedAt: t });
+      }
+
+      if (action === "autosave") {
+        if (!["Draft", "Revision Required", "Revised", "Pending Internal Approval"].includes(String(q.status)))
+          return Response.json(
+            { error: "This quotation version is locked. Create a revision to edit." },
+            { status: 409 },
+          );
+        const snapshot = p.snapshot || parse(q.snapshot),
+          floors = snapshot.floors || [],
+          items = floors.flatMap((f: R) => f.rooms?.flatMap((r: R) => r.items || []) || []);
+
+        const discountConfig = await getDealerDiscountConfig();
+        const perms = parse(u.permissions, {});
+        const dealerTier = perms.dealerTier || "sub_dealer";
+        const customDiscounts = perms.customDiscounts || null;
+
+        let totalGrossValue = 0;
+        const variantMap = new Map<number | string, any>();
+
+        for (const item of items) {
+          if (!item.variantId && !item.custom)
+            return Response.json({ error: `${item.name || "Item"} must be selected from Items` }, { status: 409 });
+          if (item.variantId) {
+            const v = await env.DB.prepare(
+              "SELECT v.*,p.name product_name,p.brand,p.category,p.subcategory,p.series,p.description,p.unit FROM variants v JOIN products p ON p.id=v.product_id WHERE v.id=? AND v.active=1 AND p.active=1",
+            ).bind(item.variantId).first<R>();
+            if (!v) return Response.json({ error: `${item.name || "Item"} is inactive` }, { status: 409 });
+            variantMap.set(item.variantId, v);
+            totalGrossValue += Number(v.selling_price || 0) * (Number(item.qty) || 1);
+          } else {
+            totalGrossValue += Number(item.price || 0) * (Number(item.qty) || 1);
+          }
+        }
+
+        let calculatedGrandTotal = 0;
+        let dealerCostEx = 0;
+        let dealerGst = 0;
+        let customerTaxable = 0;
+
+        for (const item of items) {
+          if (item.variantId) {
+            const v = variantMap.get(item.variantId);
+            if (v) {
+              item.sku = v.sku;
+              item.productId = v.product_id;
+              item.image = item.image || v.image_key;
+              item.warranty = item.warranty || v.warranty;
+              item.gst = Number(item.gst ?? v.tax_rate ?? 18);
+              item.price = Number(v.selling_price);
+              item.discount = Number(item.discount || 0);
+              item.brand = "NOVIQ";
+              item.name = sanitizeTextForCustomerAndDealer(String(item.name || v.name));
+              item.description = sanitizeTextForCustomerAndDealer(String(item.description || v.product_name));
+              delete item.purchaseCost;
+              delete item.minimumPrice;
+            }
+          }
+          const qty = Number(item.qty) || 1;
+          const rate = Number(item.price || 0);
+          const disc = (rate * Number(item.discount || 0)) / 100;
+          const lineTaxable = (rate - disc) * qty;
+          customerTaxable += lineTaxable;
+          const gstRate = item.taxMode === "Non-GST" ? 0 : Number(item.gst || 18);
+          const tax = (lineTaxable * gstRate) / 100;
+          calculatedGrandTotal += (lineTaxable + tax);
+
+          // Calculate dealer cost
+          const v = item.variantId ? variantMap.get(item.variantId) : null;
+          const basePrice = v ? Number(v.selling_price) : rate;
+          const dealerDisc = calculateDealerDiscount(v || item, dealerTier, totalGrossValue, customDiscounts, discountConfig);
+          const dUnitPrice = calculateDealerPrice(basePrice, dealerDisc);
+          const lineCost = dUnitPrice * qty;
+          dealerCostEx += lineCost;
+          dealerGst += (lineCost * gstRate) / 100;
+        }
+
+        if (!snapshot.company || snapshot.company.displayName === "Techomie Smart Devices") {
+          const dealership = perms.dealership;
+          if (dealership) snapshot.company = { ...snapshot.company, ...dealership };
+        }
+
+        const total = Math.round(calculatedGrandTotal),
+          dealerCostWithGst = Math.round((dealerCostEx + dealerGst) * 100) / 100,
+          dealerProfit = Math.round((customerTaxable - dealerCostEx) * 100) / 100,
+          dealerMargin = customerTaxable > 0 ? Math.round((dealerProfit / customerTaxable) * 100) : 0,
+          t = now();
+
+        await env.DB.prepare(
+          "UPDATE dealer_quotations SET snapshot=?,total=?,dealer_cost_ex_gst=?,dealer_gst=?,dealer_cost_with_gst=?,dealer_profit=?,dealer_margin=?,title=COALESCE(?,title),valid_until=COALESCE(?,valid_until),sales_id=?,updated_at=? WHERE id=?",
+        ).bind(
+          JSON.stringify(snapshot), total,
+          Math.round(dealerCostEx * 100) / 100, Math.round(dealerGst * 100) / 100, dealerCostWithGst,
+          dealerProfit, dealerMargin,
+          p.title || null, p.validUntil || null, u.id, t, id,
+        ).run();
+
+        await env.DB.batch([
+          env.DB.prepare("DELETE FROM dealer_quotation_items WHERE quotation_id=?").bind(id),
+          env.DB.prepare("DELETE FROM dealer_quotation_rooms WHERE floor_id IN(SELECT id FROM dealer_quotation_floors WHERE quotation_id=?)").bind(id),
+          env.DB.prepare("DELETE FROM dealer_quotation_floors WHERE quotation_id=?").bind(id),
+          env.DB.prepare("DELETE FROM dealer_quotation_milestones WHERE quotation_id=? AND revision=?").bind(id, q.revision || 0),
+        ]);
+
+        const stmts: any[] = [];
+        for (let fi = 0; fi < floors.length; fi++) {
+          const f = floors[fi], fid = crypto.randomUUID();
+          stmts.push(env.DB.prepare("INSERT INTO dealer_quotation_floors(id,quotation_id,name,sort_order)VALUES(?,?,?,?)").bind(fid, id, f.name, fi));
+          for (let ri = 0; ri < (f.rooms || []).length; ri++) {
+            const r = f.rooms[ri], rid = crypto.randomUUID();
+            stmts.push(env.DB.prepare("INSERT INTO dealer_quotation_rooms(id,floor_id,name,sort_order)VALUES(?,?,?,?)").bind(rid, fid, r.name, ri));
+            for (let ii = 0; ii < (r.items || []).length; ii++) {
+              const x = r.items[ii];
+              stmts.push(
+                env.DB.prepare(
+                  "INSERT INTO dealer_quotation_items(id,quotation_id,room_id,product_id,variant_id,snapshot,quantity,unit_price,discount,tax_rate,tax_mode,installation,note,sort_order)VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                ).bind(
+                  crypto.randomUUID(), id, rid, x.productId || null, x.variantId || null,
+                  JSON.stringify(x), Number(x.qty || 1), Number(x.price || 0),
+                  Number(x.discount || 0), Number(x.gst || 18), x.taxMode || "GST",
+                  Number(x.installation || 0), x.note || null, ii,
+                ),
+              );
+            }
+          }
+        }
+        for (let i = 0; i < (snapshot.paymentPlan || []).length; i++) {
+          const m = snapshot.paymentPlan[i];
+          stmts.push(
+            env.DB.prepare(
+              "INSERT INTO dealer_quotation_milestones(id,quotation_id,revision,name,percentage,fixed_amount,due_trigger,due_date,notes,amount,sort_order)VALUES(?,?,?,?,?,?,?,?,?,?,?)",
+            ).bind(
+              crypto.randomUUID(), id, q.revision || 0, m.name, Number(m.percent || 0),
+              m.fixedAmount || null, m.condition || m.dueTrigger || null, m.dueDate || null,
+              m.notes || null, m.fixedAmount || (total * Number(m.percent || 0)) / 100, i,
+            ),
+          );
+        }
+        if (stmts.length) await env.DB.batch(stmts);
+        await activity(u.id, id, "Draft Saved", `${items.length} lines saved; total ${total}`);
+        await audit(u.id, "quote_autosaved", id);
+        return Response.json({ ok: true, savedAt: t });
+      }
+
+      if (action === "send") {
+        const s = parse(q.snapshot),
+          items = (s.floors || []).flatMap((f: R) => f.rooms?.flatMap((r: R) => r.items || []) || []);
+        if (!items.length) return Response.json({ error: "Add at least one quotation item" }, { status: 409 });
+        const t = now();
+        await env.DB.prepare("UPDATE dealer_quotations SET status='Sent',sent_amount=total,last_followup=?,updated_at=? WHERE id=?").bind(t, t, id).run();
+        await env.DB.prepare("UPDATE dealer_quotation_revisions SET snapshot=? WHERE quotation_id=? AND revision=?").bind(q.snapshot, id, q.revision || 0).run();
+        await activity(u.id, id, "Quotation Sent", "Immutable customer snapshot locked");
+        await audit(u.id, "quote_sent", id);
+        return Response.json({ ok: true, status: "Sent" });
+      }
+
+      if (action === "revision") {
+        const rev = Number(q.revision || 0) + 1, t = now();
+        await env.DB.prepare("UPDATE dealer_quotations SET revision=?,status='Revised',updated_at=? WHERE id=?").bind(rev, t, id).run();
+        await env.DB.prepare("INSERT INTO dealer_quotation_revisions(id,quotation_id,revision,snapshot,created_by,created_at)VALUES(?,?,?,?,?,?)").bind(crypto.randomUUID(), id, rev, q.snapshot, u.id, t).run();
+        await activity(u.id, id, "Revision Created", `Revision ${rev} opened; previous version remains read-only`);
+        await audit(u.id, "quote_revision_created", id);
+        return Response.json({ ok: true, revision: rev, status: "Revised" });
+      }
+
+      if (action === "decision") {
+        const decision = String(p.decision), status = decision === "Accepted" ? "Accepted" : "Rejected", t = now();
+        await env.DB.prepare("UPDATE dealer_quotations SET status=?,accepted_amount=CASE WHEN ?='Accepted' THEN total ELSE accepted_amount END,updated_at=? WHERE id=?").bind(status, status, t, id).run();
+        await activity(u.id, id, `Quotation ${status}`, `${p.customerName || "Customer"}: ${p.comment || "No comment"}`);
+        await audit(u.id, `quote_${status.toLowerCase()}`, id);
+        return Response.json({ ok: true, status });
+      }
+
+      return Response.json({ error: "Unsupported action" }, { status: 400 });
+    }
+
+    // Non-dealer: Techomie internal quotations
+    const q = await env.DB.prepare("SELECT * FROM quotations WHERE id=? AND archived=0").bind(id).first<R>();
+    if (!q) return Response.json({ error: "Quotation not found" }, { status: 404 });
 
     const action = String(p.action || "autosave");
     if (action === "relink") {
@@ -137,11 +452,13 @@ export async function PATCH(req: Request) {
       const customerId = Number(p.customerId), siteId = String(p.siteId || "");
       if (!customerId || !siteId)
         return Response.json({ error: "Select both a customer and a project" }, { status: 400 });
+
       const relation = await env.DB.prepare(
         "SELECT s.*,c.name customer_name,c.phone,c.gstin,c.billing_address,c.primary_contact FROM customer_sites s JOIN customers c ON c.id=s.customer_id WHERE s.id=? AND s.customer_id=? AND s.archived=0 AND c.archived=0",
       ).bind(siteId, customerId).first<R>();
       if (!relation)
         return Response.json({ error: "Select a project that belongs to this customer" }, { status: 409 });
+
       const snapshot = parse(q.snapshot), details = snapshot.details || {};
       snapshot.details = {
         ...details,
@@ -168,6 +485,7 @@ export async function PATCH(req: Request) {
       await audit(u.id, "quote_customer_site_updated", id);
       return Response.json({ ok: true, savedAt: t });
     }
+
     if (action === "autosave") {
       if (
         ![
@@ -188,15 +506,11 @@ export async function PATCH(req: Request) {
         floors = snapshot.floors || [],
         items = floors.flatMap(
           (f: R) => f.rooms?.flatMap((r: R) => r.items || []) || [],
-        ),
-        roleSettings = parse(
-          (
-            await env.DB.prepare(
-              "SELECT value FROM settings WHERE key='masters'",
-            ).first<R>()
-          )?.value,
-          {},
         );
+
+      let totalGrossValue = 0;
+      const variantMap = new Map<number | string, any>();
+
       for (const item of items) {
         if (!item.variantId && !item.custom)
           return Response.json(
@@ -205,7 +519,7 @@ export async function PATCH(req: Request) {
           );
         if (item.variantId) {
           const v = await env.DB.prepare(
-            "SELECT v.*,p.name product_name,p.brand,p.description,p.unit FROM variants v JOIN products p ON p.id=v.product_id WHERE v.id=? AND v.active=1 AND p.active=1",
+            "SELECT v.*,p.name product_name,p.brand,p.category,p.subcategory,p.series,p.description,p.unit FROM variants v JOIN products p ON p.id=v.product_id WHERE v.id=? AND v.active=1 AND p.active=1",
           )
             .bind(item.variantId)
             .first<R>();
@@ -214,23 +528,44 @@ export async function PATCH(req: Request) {
               { error: `${item.name || "Item"} is inactive` },
               { status: 409 },
             );
-          const min = Number(v.minimum_price || 0),
-            net =
-              Number(item.price || 0) * (1 - Number(item.discount || 0) / 100);
-          if (u.role !== "admin" && min && net < min)
-            return Response.json(
-              { error: `${item.name} exceeds the allowed discount` },
-              { status: 403 },
-            );
-          item.purchaseCost = Number(v.purchase_cost || 0);
-          item.sku = v.sku;
-          item.productId = v.product_id;
-          item.image = item.image || v.image_key;
-          item.warranty = item.warranty || v.warranty;
-          item.gst = Number(item.gst ?? v.tax_rate ?? 18);
+          variantMap.set(item.variantId, v);
+          totalGrossValue += Number(v.selling_price || 0) * (Number(item.qty) || 1);
+        } else {
+          totalGrossValue += Number(item.price || 0) * (Number(item.qty) || 1);
         }
       }
-      const total = Number(p.total || 0),
+
+      let calculatedGrandTotal = 0;
+      for (const item of items) {
+        if (item.variantId) {
+          const v = variantMap.get(item.variantId);
+          if (v) {
+            item.sku = v.sku;
+            item.productId = v.product_id;
+            item.image = item.image || v.image_key;
+            item.warranty = item.warranty || v.warranty;
+            item.gst = Number(item.gst ?? v.tax_rate ?? 18);
+
+            const min = Number(v.minimum_price || 0),
+              net = Number(item.price || 0) * (1 - Number(item.discount || 0) / 100);
+            if (u.role !== "admin" && min && net < min)
+              return Response.json(
+                { error: `${item.name} exceeds the allowed discount` },
+                { status: 403 },
+              );
+            item.purchaseCost = Number(v.purchase_cost || 0);
+          }
+        }
+        const qty = Number(item.qty) || 1;
+        const rate = Number(item.price || 0);
+        const disc = (rate * Number(item.discount || 0)) / 100;
+        const taxable = (rate - disc) * qty;
+        const gstRate = item.taxMode === "Non-GST" ? 0 : Number(item.gst || 18);
+        const tax = (taxable * gstRate) / 100;
+        calculatedGrandTotal += (taxable + tax);
+      }
+
+      const total = Number(p.total || calculatedGrandTotal || 0),
         t = now();
       await env.DB.prepare(
         "UPDATE quotations SET snapshot=?,total=?,title=COALESCE(?,title),valid_until=COALESCE(?,valid_until),sales_id=COALESCE(?,sales_id),updated_at=? WHERE id=?",
@@ -331,6 +666,7 @@ export async function PATCH(req: Request) {
       await audit(u.id, "quote_autosaved", id);
       return Response.json({ ok: true, savedAt: t });
     }
+
     if (action === "submit-review") {
       await env.DB.prepare(
         "UPDATE quotations SET status='Pending Internal Approval',updated_at=? WHERE id=?",
@@ -345,6 +681,7 @@ export async function PATCH(req: Request) {
       );
       return Response.json({ ok: true, status: "Pending Internal Approval" });
     }
+
     if (action === "send") {
       if (u.role !== "admin")
         return Response.json(
@@ -400,6 +737,7 @@ export async function PATCH(req: Request) {
       await audit(u.id, "quote_sent", id);
       return Response.json({ ok: true, status: "Sent" });
     }
+
     if (action === "revision") {
       if (
         ![
@@ -435,6 +773,7 @@ export async function PATCH(req: Request) {
       await audit(u.id, "quote_revision_created", id);
       return Response.json({ ok: true, revision: rev, status: "Revised" });
     }
+
     if (action === "decision") {
       if (u.role !== "admin")
         return Response.json(
@@ -474,6 +813,7 @@ export async function PATCH(req: Request) {
       await audit(u.id, `quote_${status.toLowerCase()}`, id);
       return Response.json({ ok: true, status });
     }
+
     if (action === "converted") {
       if (!["admin", "crm", "sales"].includes(u.role) || q.status !== "Accepted")
         return Response.json({ error: "Only an accepted quotation can be converted" }, { status: 409 });
@@ -482,6 +822,7 @@ export async function PATCH(req: Request) {
       await audit(u.id, "quote_converted_to_project", id);
       return Response.json({ ok: true, status: "Converted to Project" });
     }
+
     return Response.json({ error: "Unsupported action" }, { status: 400 });
   } catch (e) {
     return e instanceof Response

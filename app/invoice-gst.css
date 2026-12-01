@@ -530,6 +530,7 @@
   width: 100% !important;
   border-collapse: collapse !important;
   font-size: 9px !important;
+  table-layout: fixed !important;
 }
 .invoicetable thead {
   display: table-header-group !important;
@@ -1313,6 +1314,162 @@
   background: #e0f2fe;
   border-color: #38bdf8;
 }
+
+/* ─── Mobile First Invoice Experience ─── */
+.mobileinvoicenav {
+  display: none;
+}
+
+@media (max-width: 768px) {
+  .gstinvoicepage {
+    padding: 12px 10px !important;
+  }
+  .invoicemetrics {
+    grid-template-columns: repeat(2, 1fr) !important;
+    gap: 8px !important;
+    margin-bottom: 12px !important;
+  }
+  .invoicemetrics article {
+    padding: 10px !important;
+  }
+  .invoicemetrics article b {
+    font-size: 15px !important;
+  }
+  .invoicemetrics article small {
+    font-size: 10px !important;
+  }
+
+  .invoiceworkspace {
+    display: block !important;
+    min-height: auto !important;
+    border: none !important;
+    background: transparent !important;
+  }
+
+  /* When an invoice is selected, hide the register list so viewer is full-screen */
+  .invoiceworkspace.has-selected .invoiceregister {
+    display: none !important;
+  }
+  .invoiceworkspace.has-selected .invoiceviewer {
+    display: block !important;
+    width: 100% !important;
+    border-radius: 12px;
+    overflow: hidden;
+  }
+
+  /* When no invoice is selected, show the register list and hide empty viewer */
+  .invoiceworkspace:not(.has-selected) .invoiceregister {
+    display: block !important;
+    width: 100% !important;
+    max-height: none !important;
+    border-radius: 12px;
+    border: 1px solid #e2e8f0;
+    overflow: visible !important;
+  }
+  .invoiceworkspace:not(.has-selected) .invoiceviewer {
+    display: none !important;
+  }
+
+  .mobileinvoicenav {
+    display: flex !important;
+    align-items: center;
+    justify-content: space-between;
+    padding: 10px 14px;
+    background: #ffffff;
+    border-bottom: 1px solid #e2e8f0;
+    position: sticky;
+    top: 0;
+    z-index: 20;
+    border-radius: 12px 12px 0 0;
+  }
+  .mobilebackbtn {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    background: #f1f5f9;
+    color: #0f172a;
+    border: 1px solid #cbd5e1;
+    border-radius: 8px;
+    padding: 8px 14px;
+    font-size: 13px;
+    font-weight: 700;
+    cursor: pointer;
+    min-height: 44px;
+  }
+  .mobilenum {
+    font-size: 14px;
+    font-weight: 700;
+    color: #0f172a;
+  }
+
+  .invoiceregistercard {
+    padding: 14px !important;
+    border-radius: 10px !important;
+    margin: 8px !important;
+    border: 1px solid #e2e8f0 !important;
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04) !important;
+    background: #ffffff !important;
+  }
+  .invoiceregistercard .invoicemain {
+    align-items: flex-start;
+  }
+  .invoiceregistercard .invoicemain span:first-child b {
+    font-size: 14px;
+    color: #0f172a;
+  }
+  .invoiceregistercard .invoicemain strong {
+    font-size: 15px;
+    color: #16a34a;
+  }
+  .invoicecardactions button {
+    min-height: 38px;
+    padding: 8px 14px !important;
+  }
+
+  .invoiceactionbar {
+    display: flex !important;
+    flex-direction: column !important;
+    gap: 10px !important;
+    padding: 12px !important;
+    background: #f8fafc !important;
+    border-radius: 0 0 10px 10px !important;
+  }
+  .invoiceactionbar > div {
+    display: flex !important;
+    flex-wrap: wrap !important;
+    gap: 8px !important;
+    width: 100% !important;
+  }
+  .invoiceactionbar button,
+  .invoiceactionbar select {
+    min-height: 44px !important;
+    font-size: 13px !important;
+    flex: 1 1 auto;
+  }
+
+  /* Paper viewer on mobile: allow smooth horizontal scrolling of A4 paper */
+  .invoiceviewer {
+    overflow-x: auto !important;
+    -webkit-overflow-scrolling: touch;
+  }
+  .taxinvoicepaper {
+    transform: scale(0.68) !important;
+    transform-origin: top left !important;
+    margin: 10px 0 -85mm 0 !important;
+    width: 210mm !important;
+  }
+}
+
+@media (max-width: 480px) {
+  .invoicemetrics {
+    grid-template-columns: 1fr !important;
+  }
+  .taxinvoicepaper {
+    transform: scale(0.52) !important;
+    margin: 8px 0 -130mm 0 !important;
+  }
+}
+
 
 
 

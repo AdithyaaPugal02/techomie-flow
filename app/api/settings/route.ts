@@ -1,6 +1,7 @@
 import { env } from "cloudflare:workers";
 import { hashPassword, randomToken, requireUser } from "../../../lib/auth";
 type R = Record<string, any>;
+const s = (v: unknown) => String(v || "").toLowerCase();
 const defaults: R = {
   company: {
     legalName: "Techomie Smart Devices",
@@ -340,7 +341,11 @@ defaults.branding = {
 };
 const parse = (x: any, f: any = {}) => {
   try {
-    return typeof x === "string" ? JSON.parse(x) : (x ?? f);
+    let res = typeof x === "string" ? JSON.parse(x) : (x ?? f);
+    if (typeof res === "string") {
+      try { res = JSON.parse(res); } catch {}
+    }
+    return (res && typeof res === "object") ? res : (x ?? f);
   } catch {
     return f;
   }
@@ -356,7 +361,7 @@ export async function GET(req: Request) {
     const u = await requireUser(),
       x = new URL(req.url);
     const profile = await env.DB.prepare(
-      "SELECT id,name,email,phone,profile_image,notification_preferences,role FROM users WHERE id=?",
+      "SELECT id,name,email,phone,profile_image,notification_preferences,permissions,role FROM users WHERE id=?",
     )
       .bind(u.id)
       .first<R>();
@@ -370,6 +375,89 @@ export async function GET(req: Request) {
         ? { ...defaults[row.key], ...saved }
         : saved;
     }
+
+    const perms = parse(profile?.permissions, {});
+    const notif = parse(profile?.notification_preferences, {});
+    const dealerTier = (perms.dealerTier || notif.dealerTier || (s(profile?.name).includes("authoris") || s(profile?.name).includes("authoriz") ? "authorized" : "sub_dealer")) as "authorized" | "sub_dealer";
+    const dealership = {
+      displayName: u.name || "Dealership",
+      legalName: u.name || "",
+      brandName: "Dealership",
+      tagline: "Smart Home Automation Partner",
+      contactPerson: notif.contactPerson || u.name || "",
+      phone: u.phone || "",
+      whatsapp: u.phone || "",
+      email: u.email || "",
+      website: "",
+      address: notif.city ? `Coimbatore, ${notif.city}` : "",
+      city: notif.city || "Coimbatore",
+      state: "Tamil Nadu",
+      pincode: "641048",
+      gstin: "",
+      pan: "",
+      bankAccountName: u.name || "",
+      bankName: "",
+      accountNumber: "",
+      ifsc: "",
+      branch: "",
+      accountType: "Current Account",
+      upiId: "",
+      notes: "Proposal issued by independent dealer.",
+      ...(perms.dealership || notif.dealership || {}),
+    };
+
+    if (u.role === "dealer") {
+      // Strict isolation: dealers only receive their dealership profile, tier & discount entitlement, and safe branding layout
+      return Response.json({
+        admin: false,
+        role: "dealer",
+        profile: {
+          id: u.id,
+          name: u.name,
+          email: u.email,
+          phone: u.phone,
+          profile_image: profile?.profile_image,
+          dealerTier,
+          dealership,
+          notification_preferences: parse(profile?.notification_preferences, {
+            inApp: true,
+            email: false,
+          }),
+        },
+        dealer: {
+          dealerTier,
+          tierName: dealerTier === "authorized" ? "Authorised Dealer" : "Sub Dealer",
+          dealership,
+          discountRules: dealerTier === "authorized" ? {
+            tier: "authorized",
+            tierName: "Authorised Dealer",
+            rules: [
+              { category: "Smart Panels & Touch Controllers", discount: 40, description: "40% discount on Category A items" },
+              { category: "Smart Fans & Automation", discount: 30, description: "30% discount on Category B items" }
+            ],
+            summary: "40% discount on Category A · 30% discount on Category B"
+          } : {
+            tier: "sub_dealer",
+            tierName: "Sub Dealer",
+            rules: [
+              { threshold: 200000, discount: 20, description: "20% discount on quotation values up to ₹2,00,000" },
+              { threshold: 200000, discount: 25, description: "25% discount on quotation values exceeding ₹2,00,000" }
+            ],
+            summary: "20% discount up to ₹2,00,000 quotation value · 25% discount over ₹2,00,000"
+          }
+        },
+        settings: {
+          branding: values.branding,
+        },
+        system: {
+          database: "Connected",
+          storage: "Connected",
+          environment: "Local development",
+          productionResetAllowed: false,
+        },
+      });
+    }
+
     const auditRows =
       u.role === "admin" && x.searchParams.get("audit") === "1"
         ? (
@@ -382,6 +470,8 @@ export async function GET(req: Request) {
       admin: u.role === "admin",
       profile: {
         ...profile,
+        dealerTier,
+        dealership,
         notification_preferences: parse(profile?.notification_preferences, {
           inApp: true,
           email: false,
@@ -421,9 +511,9 @@ export async function PATCH(req: Request) {
         )
         .run();
       if (p.password) {
-        if (String(p.password).length < 10)
+        if (String(p.password).length < 6)
           return Response.json(
-            { error: "Password must be at least 10 characters" },
+            { error: "Password must be at least 6 characters" },
             { status: 400 },
           );
         const salt = randomToken();
@@ -435,6 +525,24 @@ export async function PATCH(req: Request) {
       }
       await audit(u.id, "profile_updated", u.id);
       return Response.json({ ok: true });
+    }
+    if (action === "dealer_profile" || action === "dealership") {
+      if (u.role !== "dealer" && u.role !== "admin") {
+        return Response.json({ error: "Access denied" }, { status: 403 });
+      }
+      const targetId = (u.role === "admin" && p.userId) ? String(p.userId) : u.id;
+      const dealership = p.dealership || {};
+      const userRow = await env.DB.prepare("SELECT permissions FROM users WHERE id=?").bind(targetId).first<R>();
+      let perms = parse(userRow?.permissions, {});
+      if (typeof perms !== "object" || !perms) perms = {};
+      const currentDealership = parse(perms.dealership, {});
+      perms.dealership = { ...(typeof currentDealership === "object" ? currentDealership : {}), ...dealership };
+      if (p.dealerTier && u.role === "admin") perms.dealerTier = p.dealerTier;
+      await env.DB.prepare("UPDATE users SET permissions=? WHERE id=?")
+        .bind(JSON.stringify(perms), targetId)
+        .run();
+      await audit(u.id, "dealership_profile_updated", targetId);
+      return Response.json({ ok: true, dealership: perms.dealership, dealerTier: perms.dealerTier });
     }
     if (u.role !== "admin")
       return Response.json({ error: "Admin access required" }, { status: 403 });

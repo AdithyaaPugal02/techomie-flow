@@ -136,5 +136,264 @@ export function initLocalDb(dbPath: string) {
     }
   }
 
+  // Ensure dealer-specific tables exist
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS dealer_invoice_sequences (
+      dealer_id TEXT NOT NULL,
+      financial_year TEXT NOT NULL,
+      last_number INTEGER NOT NULL DEFAULT 0,
+      updated_at TEXT NOT NULL,
+      PRIMARY KEY (dealer_id, financial_year)
+    );
+    CREATE TABLE IF NOT EXISTS dealer_price_overrides (
+      id TEXT PRIMARY KEY,
+      dealer_id TEXT NOT NULL,
+      variant_id TEXT NOT NULL,
+      override_price REAL NOT NULL,
+      notes TEXT,
+      updated_at TEXT NOT NULL
+    );
+    CREATE TABLE IF NOT EXISTS dealer_customers (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      dealer_id TEXT NOT NULL,
+      customer_code TEXT,
+      customer_type TEXT DEFAULT 'Individual',
+      name TEXT NOT NULL,
+      display_name TEXT,
+      primary_contact TEXT,
+      phone TEXT,
+      whatsapp TEXT,
+      email TEXT,
+      alternate_phone TEXT,
+      gstin TEXT,
+      pan TEXT,
+      billing_address TEXT,
+      city TEXT,
+      state TEXT DEFAULT 'Tamil Nadu',
+      pincode TEXT,
+      country TEXT DEFAULT 'India',
+      lead_source TEXT DEFAULT 'Dealer Portal',
+      assigned_to TEXT,
+      status TEXT DEFAULT 'Prospect',
+      notes TEXT,
+      tags TEXT,
+      archived INTEGER DEFAULT 0,
+      created_at TEXT NOT NULL,
+      updated_at TEXT
+    );
+    CREATE TABLE IF NOT EXISTS dealer_customer_sites (
+      id TEXT PRIMARY KEY,
+      dealer_id TEXT NOT NULL,
+      customer_id INTEGER NOT NULL,
+      site_code TEXT,
+      name TEXT NOT NULL,
+      address TEXT NOT NULL,
+      city TEXT,
+      state TEXT DEFAULT 'Tamil Nadu',
+      pincode TEXT,
+      maps_url TEXT,
+      contact_name TEXT,
+      contact_phone TEXT,
+      property_type TEXT,
+      construction_stage TEXT,
+      floors TEXT,
+      neutral_wire TEXT,
+      survey_notes TEXT,
+      electrical_readiness TEXT,
+      network_details TEXT,
+      access_requirements TEXT,
+      status TEXT DEFAULT 'Active',
+      archived INTEGER DEFAULT 0,
+      created_at TEXT NOT NULL
+    );
+    CREATE TABLE IF NOT EXISTS dealer_customer_contacts (
+      id TEXT PRIMARY KEY,
+      dealer_id TEXT NOT NULL,
+      customer_id INTEGER NOT NULL,
+      name TEXT NOT NULL,
+      designation TEXT,
+      phone TEXT,
+      whatsapp TEXT,
+      email TEXT,
+      primary_contact INTEGER DEFAULT 0,
+      notes TEXT,
+      active INTEGER DEFAULT 1,
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL
+    );
+    CREATE TABLE IF NOT EXISTS dealer_customer_notes (
+      id TEXT PRIMARY KEY,
+      dealer_id TEXT NOT NULL,
+      customer_id INTEGER NOT NULL,
+      site_id TEXT,
+      content TEXT NOT NULL,
+      private INTEGER DEFAULT 1,
+      created_by TEXT NOT NULL,
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL
+    );
+    CREATE TABLE IF NOT EXISTS dealer_quotations (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      dealer_id TEXT NOT NULL,
+      number TEXT NOT NULL,
+      revision INTEGER DEFAULT 0,
+      customer_id INTEGER NOT NULL,
+      site_id TEXT,
+      title TEXT NOT NULL,
+      quote_type TEXT NOT NULL,
+      category TEXT,
+      quote_date TEXT NOT NULL,
+      valid_until TEXT NOT NULL,
+      status TEXT DEFAULT 'Draft',
+      snapshot TEXT NOT NULL,
+      total REAL DEFAULT 0,
+      dealer_cost_ex_gst REAL DEFAULT 0,
+      dealer_gst REAL DEFAULT 0,
+      dealer_cost_with_gst REAL DEFAULT 0,
+      dealer_profit REAL DEFAULT 0,
+      dealer_margin REAL DEFAULT 0,
+      sent_amount REAL DEFAULT 0,
+      accepted_amount REAL DEFAULT 0,
+      last_followup TEXT,
+      archived INTEGER DEFAULT 0,
+      created_by TEXT NOT NULL,
+      sales_id TEXT,
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL
+    );
+    CREATE TABLE IF NOT EXISTS dealer_quotation_floors (
+      id TEXT PRIMARY KEY,
+      quotation_id INTEGER NOT NULL,
+      name TEXT NOT NULL,
+      sort_order INTEGER DEFAULT 0
+    );
+    CREATE TABLE IF NOT EXISTS dealer_quotation_rooms (
+      id TEXT PRIMARY KEY,
+      floor_id TEXT NOT NULL,
+      name TEXT NOT NULL,
+      sort_order INTEGER DEFAULT 0
+    );
+    CREATE TABLE IF NOT EXISTS dealer_quotation_items (
+      id TEXT PRIMARY KEY,
+      quotation_id INTEGER NOT NULL,
+      room_id TEXT NOT NULL,
+      product_id INTEGER,
+      variant_id INTEGER,
+      snapshot TEXT NOT NULL,
+      quantity REAL NOT NULL,
+      unit_price REAL NOT NULL,
+      discount REAL DEFAULT 0,
+      tax_rate REAL DEFAULT 18,
+      tax_mode TEXT DEFAULT 'GST',
+      installation REAL DEFAULT 0,
+      note TEXT,
+      sort_order INTEGER DEFAULT 0
+    );
+    CREATE TABLE IF NOT EXISTS dealer_quotation_milestones (
+      id TEXT PRIMARY KEY,
+      quotation_id INTEGER NOT NULL,
+      revision INTEGER DEFAULT 0,
+      name TEXT NOT NULL,
+      percentage REAL DEFAULT 0,
+      fixed_amount REAL,
+      due_trigger TEXT,
+      due_date TEXT,
+      notes TEXT,
+      amount REAL DEFAULT 0,
+      sort_order INTEGER DEFAULT 0
+    );
+    CREATE TABLE IF NOT EXISTS dealer_quotation_revisions (
+      id TEXT PRIMARY KEY,
+      quotation_id INTEGER NOT NULL,
+      revision INTEGER NOT NULL,
+      snapshot TEXT NOT NULL,
+      pdf_key TEXT,
+      created_by TEXT NOT NULL,
+      created_at TEXT NOT NULL
+    );
+    CREATE TABLE IF NOT EXISTS dealer_quotation_files (
+      id TEXT PRIMARY KEY,
+      quotation_id INTEGER NOT NULL,
+      revision INTEGER NOT NULL,
+      kind TEXT NOT NULL,
+      file_name TEXT NOT NULL,
+      file_key TEXT NOT NULL,
+      content_type TEXT,
+      size INTEGER,
+      permanent INTEGER DEFAULT 1,
+      created_by TEXT NOT NULL,
+      created_at TEXT NOT NULL
+    );
+    CREATE TABLE IF NOT EXISTS dealer_invoices (
+      id TEXT PRIMARY KEY,
+      dealer_id TEXT NOT NULL,
+      number TEXT NOT NULL,
+      financial_year TEXT NOT NULL,
+      quotation_id INTEGER,
+      customer_id INTEGER NOT NULL,
+      site_id TEXT,
+      invoice_date TEXT NOT NULL,
+      due_date TEXT,
+      billing_address TEXT,
+      shipping_address TEXT,
+      customer_gstin TEXT,
+      place_of_supply TEXT,
+      place_of_supply_code TEXT,
+      supply_type TEXT,
+      pricing_mode TEXT,
+      subtotal REAL DEFAULT 0,
+      discount_total REAL DEFAULT 0,
+      taxable_total REAL DEFAULT 0,
+      cgst_total REAL DEFAULT 0,
+      sgst_total REAL DEFAULT 0,
+      igst_total REAL DEFAULT 0,
+      round_off REAL DEFAULT 0,
+      grand_total REAL DEFAULT 0,
+      amount_words TEXT,
+      payment_terms TEXT,
+      bank_details TEXT,
+      company_snapshot TEXT,
+      snapshot TEXT,
+      status TEXT DEFAULT 'Draft',
+      pdf_key TEXT,
+      locked_at TEXT,
+      cancelled_at TEXT,
+      cancel_reason TEXT,
+      created_by TEXT NOT NULL,
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL
+    );
+    CREATE TABLE IF NOT EXISTS dealer_invoice_items (
+      id TEXT PRIMARY KEY,
+      invoice_id TEXT NOT NULL,
+      description TEXT NOT NULL,
+      sku TEXT,
+      hsn_sac TEXT NOT NULL,
+      uqc TEXT DEFAULT 'NOS',
+      quantity REAL NOT NULL,
+      rate REAL NOT NULL,
+      discount_rate REAL DEFAULT 0,
+      discount_amount REAL DEFAULT 0,
+      taxable_value REAL NOT NULL,
+      gst_rate REAL NOT NULL,
+      cgst_amount REAL DEFAULT 0,
+      sgst_amount REAL DEFAULT 0,
+      igst_amount REAL DEFAULT 0,
+      total REAL NOT NULL,
+      sort_order INTEGER DEFAULT 0
+    );
+    CREATE TABLE IF NOT EXISTS dealer_invoice_payments (
+      id TEXT PRIMARY KEY,
+      invoice_id TEXT NOT NULL,
+      date TEXT NOT NULL,
+      amount REAL NOT NULL,
+      mode TEXT,
+      reference TEXT,
+      notes TEXT,
+      received_by TEXT,
+      created_at TEXT NOT NULL
+    );
+  `);
+
   return db;
 }
