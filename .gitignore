@@ -57,3 +57,15 @@ tsconfig.tsbuildinfo
 /tmp/updated_phlipton_parsed.txt
 /public/uploads/
 
+
+# Never commit business data, generated output or local tooling state
+/db/*.sqlite
+/output/
+/tmp/
+/.next-build-backup/
+/scripts/node_modules/
+*.tar.gz
+*.tsbuildinfo
+*cookie*.txt
+*.log
+/.openai/
