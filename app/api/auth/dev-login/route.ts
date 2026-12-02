@@ -2,31 +2,25 @@ import { redirect } from "next/navigation";
 import { setSession } from "../../../../lib/auth";
 import { getDb } from "../../../../db";
 import { users } from "../../../../db/schema";
-import { eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 
-export async function GET(req: Request) {
-  const host = req.headers.get("host") || "";
-  const isLocal =
-    host.startsWith("localhost") ||
-    host.startsWith("127.0.0.1") ||
-    host.startsWith("192.168.") ||
-    host.startsWith("10.");
-  if (!isLocal) {
-    return new Response("Forbidden in production", { status: 403 });
+// Development-only shortcut that signs in as the first active admin.
+// It is disabled unless the server runs in development mode AND
+// ENABLE_DEV_LOGIN=1 is set. The Host header is never trusted, because the
+// caller controls it.
+export async function GET() {
+  if (process.env.NODE_ENV !== "development" || process.env.ENABLE_DEV_LOGIN !== "1") {
+    return new Response("Not found", { status: 404 });
   }
 
-  try {
-    const adminRows = await getDb()
-      .select({ id: users.id })
-      .from(users)
-      .where(eq(users.role, "admin"))
-      .limit(1);
-    const adminId = adminRows[0]?.id || "1b7ca933-76a2-4760-b549-c001b16d1ffe";
-    await setSession(adminId);
-  } catch (err) {
-    console.error("Failed to query admin for dev login", err);
-    await setSession("1b7ca933-76a2-4760-b549-c001b16d1ffe");
-  }
+  const adminRows = await getDb()
+    .select({ id: users.id })
+    .from(users)
+    .where(and(eq(users.role, "admin"), eq(users.active, true)))
+    .limit(1);
+  const adminId = adminRows[0]?.id;
+  if (!adminId) return new Response("No active admin account exists yet", { status: 404 });
 
+  await setSession(adminId);
   return redirect("/");
 }

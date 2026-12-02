@@ -112,6 +112,61 @@ export async function GET(req: Request) {
       return `${(meters / 1000).toFixed(1)} km from office`;
     };
 
+    // Summary figures. These were referenced below but never computed, so the
+    // admin report crashed with a ReferenceError.
+    const periodStart = filterFrom && filterTo ? filterFrom : `${month}-01`;
+    const periodEndRaw = filterFrom && filterTo
+      ? filterTo
+      : (() => {
+          const [y, m] = month.split("-").map(Number);
+          const lastDay = new Date(Date.UTC(y, m, 0)).getUTCDate();
+          return `${month}-${String(lastDay).padStart(2, "0")}`;
+        })();
+    const periodEnd = periodEndRaw < today ? periodEndRaw : today;
+    const dayNames = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+    let workingDays = 0;
+    if (periodStart <= periodEnd) {
+      for (let d = new Date(`${periodStart}T00:00:00Z`); d.toISOString().slice(0, 10) <= periodEnd; d.setUTCDate(d.getUTCDate() + 1)) {
+        const iso = d.toISOString().slice(0, 10);
+        if (holidays[iso] || config.weeklyOffDays.includes(dayNames[d.getUTCDay()])) continue;
+        workingDays++;
+      }
+    }
+
+    const summaryEmployees = employees.filter(
+      (e) => e.role !== "dealer" && (!filterEmployeeId || e.id === filterEmployeeId)
+    );
+    const employeeSummaries = summaryEmployees.map((e) => {
+      const records = dailyRecords.filter((r) => r.employee_id === e.id && r.check_in_time);
+      const present = records.length;
+      const late = records.filter((r) => r.status === "Late" || Number(r.late_minutes) > 0).length;
+      const halfDay = records.filter((r) => r.status === "Half Day").length;
+      const totalMinutes = records.reduce((sum, r) => sum + Number(r.total_working_minutes || 0), 0);
+      const totalHours = Math.round((totalMinutes / 60) * 10) / 10;
+      return {
+        id: e.id,
+        name: e.name,
+        email: e.email,
+        role: e.role,
+        present,
+        absent: Math.max(0, workingDays - present),
+        late,
+        halfDay,
+        totalHours,
+        averageHours: present ? Math.round((totalHours / present) * 10) / 10 : 0,
+        recordsCount: records.length,
+      };
+    });
+
+    const totalEmployees = summaryEmployees.length;
+    const totalPresentDays = employeeSummaries.reduce((sum, s) => sum + s.present, 0);
+    const totalAbsentDays = employeeSummaries.reduce((sum, s) => sum + s.absent, 0);
+    const totalLateArrivals = employeeSummaries.reduce((sum, s) => sum + s.late, 0);
+    const totalHoursAll = employeeSummaries.reduce((sum, s) => sum + s.totalHours, 0);
+    const overallAverageWorkingHours = totalPresentDays
+      ? Math.round((totalHoursAll / totalPresentDays) * 10) / 10
+      : 0;
+
     // 7. Handle CSV Export
     if (format === "csv") {
       const esc = (val: unknown) => `"${String(val ?? "").replace(/"/g, '""')}"`;

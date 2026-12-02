@@ -1,7 +1,7 @@
 import { env } from "cloudflare:workers";
 import { requireUser } from "../../../lib/auth";
 import { customerCode } from "../../../lib/identifiers";
-type R = Record<string, unknown>;
+type R = Record<string, any>;
 const t = () => new Date().toISOString();
 const log = (u: string, a: string, id: string) =>
   env.DB.prepare(

@@ -1,100 +1,66 @@
-# vinext-starter
+# Techomie Flow
 
-A clean full-stack starter running on
-[vinext](https://github.com/cloudflare/vinext), with optional Cloudflare D1 and
-Drizzle support.
+Techomie Flow is the business operations app for Techomie Smart Devices. It covers leads and CRM, customers and sites, quotations with PDF export, GST tax invoices, projects, procurement, the item master and product catalog, expenses, attendance, the dealer portal, the technician academy and the knowledge base. It installs as a PWA and keeps working offline.
 
-## Prerequisites
+## Stack
 
-- Node.js `>=22.13.0`
+- Next.js 16 (App Router, built with webpack) and React 19
+- TypeScript, Drizzle ORM
+- Supabase Postgres and Supabase Storage in production, with a local SQLite fallback for development
+- html2pdf.js for quotation and invoice PDFs
 
-## Quick Start
+## Requirements
+
+- Node.js 22.13 or newer
+- npm (the repo uses `package-lock.json`)
+
+## Getting started
 
 ```bash
 npm install
-npm run dev
-npm run build
+cp .env.example .env.local   # then fill in your Supabase values
+npm run dev                   # http://localhost:3000
 ```
 
-This starter does not use `wrangler.jsonc`.
+The first visit asks you to create the owner (admin) account.
 
-## Included Shape
+Without Supabase settings, development uses a local SQLite file (`.local-db.sqlite`) and stores uploads in `.local-storage/`. Both are ignored by git and must never be committed.
 
-- edit site code under `app/`
-- `.openai/hosting.json` declares optional Sites D1 and R2 bindings
-- `vite.config.ts` simulates declared bindings for local development
-- `db/schema.ts` starts intentionally empty
-- `examples/d1/` contains an optional D1 example surface
-- `drizzle.config.ts` supports local migration generation when needed
+## Environment variables
 
-## Workspace Auth Headers
+| Variable | Required | Purpose |
+| --- | --- | --- |
+| `SUPABASE_URL` | Production | Supabase project URL |
+| `SUPABASE_SERVICE_ROLE_KEY` | Production | Server-side key. Keep it secret and never expose it to the browser |
+| `SUPABASE_STORAGE_BUCKET` | No | Storage bucket for uploads (default `techomie-files`) |
+| `ALLOW_LOCAL_DB` | No | Set to `1` to allow the SQLite fallback in a production build. Without it, a production server with no Supabase config fails instead of quietly using a throwaway database |
+| `LOCAL_DB_PATH` | No | Path of the local SQLite file |
+| `ENABLE_DEV_LOGIN` | No | Set to `1` to enable `/api/auth/dev-login` during `npm run dev`. It is always off in production |
+| `INSECURE_COOKIES` | No | Set to `1` to allow the session cookie over plain HTTP in a production build (LAN testing only) |
 
-Signed-in visitors receive both `oai-authenticated-user-id` and `oai-authenticated-user-email`. Private Sites require every visitor to sign in; public Sites may also have anonymous visitors, for whom neither header is present.
+## Database
 
-The user ID is stable for the same user on the same Site and different across Sites. Email and name are intended for display or contact purposes.
+The app sends SQL to Postgres through the `techomie_exec` function, using the service role key. Apply the migrations in `supabase/migrations/` in order, using the Supabase SQL editor or `supabase db push`. The latest migration fixes parameter handling in `techomie_exec` and turns on row-level security for every table, so the public API keys cannot read business data.
 
-SIWC-authenticated workspace sites may also receive
-`oai-authenticated-user-full-name` when the user's SIWC profile has a non-empty
-`name` claim. The full-name value is percent-encoded UTF-8 and is accompanied by
-`oai-authenticated-user-full-name-encoding: percent-encoded-utf-8`.
+`drizzle/` holds the SQLite schema history used by the local database. Run `npm run db:generate` after changing `db/schema.ts`.
 
-Treat the full name as optional and fall back to email when it is absent:
+## Scripts
 
-```tsx
-import { headers } from "next/headers";
+| Command | What it does |
+| --- | --- |
+| `npm run dev` | Start the dev server |
+| `npm run build` | Production build (type errors fail the build) |
+| `npm start` | Serve the production build |
+| `npm test` | Financial engine and invoice tests |
+| `npm run test:attendance` | Attendance tests against the database in `.env.local` |
+| `npm run typecheck` | TypeScript check |
+| `npm run lint` | ESLint |
 
-export default async function Home() {
-  const requestHeaders = await headers();
-  const userId = requestHeaders.get("oai-authenticated-user-id");
-  const email = requestHeaders.get("oai-authenticated-user-email");
-  const encodedFullName = requestHeaders.get("oai-authenticated-user-full-name");
-  const fullName =
-    encodedFullName &&
-    requestHeaders.get("oai-authenticated-user-full-name-encoding") ===
-      "percent-encoded-utf-8"
-      ? decodeURIComponent(encodedFullName)
-      : null;
+## Deployment
 
-  const displayName = fullName ?? email;
-  // ...
-}
-```
+`npm run build` produces a standalone Node server in `.next/standalone`. Serve it over HTTPS with the Supabase variables set. Session cookies are marked `Secure` in production.
 
-## Optional Dispatch-Owned ChatGPT Sign-In
+## Security notes
 
-Import the ready-to-use helpers from `app/chatgpt-auth.ts` when the site needs
-optional or required ChatGPT sign-in:
-
-- Use `getChatGPTUser()` for optional signed-in UI.
-- Use `requireChatGPTUser(returnTo)` for server-rendered pages that should send
-  anonymous visitors through Sign in with ChatGPT.
-- Use `chatGPTSignInPath(returnTo)` and `chatGPTSignOutPath(returnTo)` for
-  browser links or actions.
-- Pass a same-origin relative `returnTo` path for the destination after sign-in
-  or sign-out. The helper validates and safely encodes it.
-- Mark protected pages with `export const dynamic = "force-dynamic"` because
-  they depend on per-request identity headers.
-
-Dispatch owns `/signin-with-chatgpt`, `/signout-with-chatgpt`, `/callback`, the
-OAuth cookies, and identity header injection. Do not implement app routes for
-those reserved paths. Routes that do not import and call the helper remain
-anonymous-compatible.
-
-SIWC establishes identity only; it does not prove workspace membership. Use the
-Sites hosting platform's access policy controls for workspace-wide restrictions,
-or enforce explicit server-side membership or allowlist checks.
-
-Use SIWC for account pages, user-specific dashboards, saved records, and write
-actions tied to the current ChatGPT user. Leave public content anonymous.
-
-## Useful Commands
-
-- `npm run dev`: start local development
-- `npm run build`: verify the vinext build output
-- `npm test`: build the starter and verify its rendered loading skeleton
-- `npm run db:generate`: generate Drizzle migrations after schema changes
-
-## Learn More
-
-- [vinext Documentation](https://github.com/cloudflare/vinext)
-- [Drizzle D1 Guide](https://orm.drizzle.team/docs/get-started/d1-new)
+- Never commit databases, exports, customer PDFs, cookies or `.env` files. `.gitignore` covers the usual paths.
+- Uploaded files are only served to signed-in users, through `/api/uploads/...`.
