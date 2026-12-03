@@ -3,6 +3,7 @@ import {
   Fragment,
   useCallback,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -5973,6 +5974,32 @@ function QuotePaperPremium({ quote, snap, totals, branding = {} }: R) {
   const siteName = snap.details?.siteName || snap.details?.site || quote.site_name;
   const customerAddress = snap.details?.installationAddress || [quote.billing_address, quote.site_address, quote.city, quote.state, quote.pincode].filter(Boolean).join(", ");
   const customerPhone = snap.details?.customerPhone || quote.customer_phone || quote.phone;
+
+  // Real row heights (mm) of every BOQ row, read from a hidden copy of the
+  // tables. Pagination uses these so long names and wrapped badges never push
+  // rows past the page footer (they would be cut off in the PDF).
+  const [measuredRows, setMeasuredRows] = useState<Record<string, number>>({});
+  const measureRef = useRef<HTMLDivElement | null>(null);
+  const [fontsReady, setFontsReady] = useState(0);
+  useEffect(() => {
+    let alive = true;
+    document.fonts?.ready.then(() => alive && setFontsReady((n) => n + 1));
+    return () => { alive = false; };
+  }, []);
+  useLayoutEffect(() => {
+    const box = measureRef.current;
+    if (!box) return;
+    const pxPerMm = 96 / 25.4;
+    const next: Record<string, number> = {};
+    box.querySelectorAll<HTMLElement>("tr[data-mkey]").forEach((row) => {
+      next[row.dataset.mkey as string] = Math.round((row.getBoundingClientRect().height / pxPerMm) * 10) / 10;
+    });
+    setMeasuredRows((prev) => {
+      const keys = Object.keys(next);
+      const same = keys.length === Object.keys(prev).length && keys.every((k) => Math.abs((prev[k] || 0) - next[k]) < 0.3);
+      return same ? prev : next;
+    });
+  });
   const customerEmail = snap.details?.customerEmail || quote.customer_email || quote.email;
   const customerGstin = snap.details?.gstin || quote.gstin;
   if (templateId === "minimal")
@@ -6544,7 +6571,91 @@ function getDecidedSwitchSeries(snap: R): DecidedSwitchInfo | null {
   }
 }
 
-  const paginateFloor = (floor: R) => {
+  // One BOQ table row. Used by the real pages and by the hidden measuring
+  // table, so pagination is based on the height rows actually render at.
+  const renderBoqRow = (item: R, index: number, sno: number, measureKey?: string) => {
+                        const isDuplicateDesc =
+                          item.description &&
+                          (item.description.trim() === item.name.trim() ||
+                            item.name.toLowerCase().includes(item.description.trim().toLowerCase()) ||
+                            item.description.toLowerCase().includes(item.name.trim().toLowerCase()));
+                        const itemQty = Number(item.qty || 1);
+                        const itemPrice = Number(item.price || 0);
+                        const discPercent = Number(item.discount || 0);
+                        const discAmt = discPercent > 0 ? Math.round(itemPrice * itemQty * (discPercent / 100)) : 0;
+                        return (
+                          <tr key={index} className="qboqrow" data-mkey={measureKey}>
+                            <td className="td-sno">{sno}</td>
+                            <td className="td-img">
+                              <div className="qboqimgwrap">
+                                <img
+                                  src={resolveImageUrl(item.image) || logo}
+                                  alt=""
+                                  onError={(e) => onImageErrorFallback(e, logo)}
+                                />
+                              </div>
+                            </td>
+                            <td className="td-details">
+                              <b>
+                                {item.name} {item.optional ? "(Optional)" : ""}
+                              </b>
+                              {item.description && !isDuplicateDesc && (
+                                <small>{item.description}</small>
+                              )}
+                              <div className="qitem-pills">
+                                <span className="item-pill-badge noviq-badge"><span className="qpilltext">NOVIQ</span></span>
+                                {item.series && <span className="item-pill-badge series"><span className="qpilltext">{item.series}</span></span>}
+                                {item.technology && <span className="item-pill-badge tech"><span className="qpilltext">{item.technology}</span></span>}
+                                {item.material && <span className="item-pill-badge mat"><span className="qpilltext">{item.material}</span></span>}
+                                {item.edgeColor && <span className="item-pill-badge edge"><span className="qpilltext">{item.edgeColor}</span></span>}
+                                {item.panelColor && <span className="item-pill-badge panel"><span className="qpilltext">{item.panelColor}</span></span>}
+                                {item.module && (
+                                  <span className="item-pill-badge mod">
+                                    <span className="qpilltext">
+                                      {String(item.module).toUpperCase().endsWith("M") ? item.module : `${item.module}M`}
+                                    </span>
+                                  </span>
+                                )}
+                                {getItemFeatureTag(item) && <span className="item-pill-badge feature"><span className="qpilltext">✦ {getItemFeatureTag(item)}</span></span>}
+                                {item.sku && <span className="qitemsku"><span className="qpilltext">{item.sku}</span></span>}
+                              </div>
+                            </td>
+                            <td className="td-qty">{wholeQty(item.qty)}</td>
+                            <td className="td-unit">{item.unit || "Nos"}</td>
+                            <td className="td-rate">{money(itemPrice)}</td>
+                            <td className="td-disc">
+                              {discPercent > 0 ? `${discPercent}%` : "—"}
+                            </td>
+                            <td className="td-discamt">
+                              {discAmt > 0 ? money(discAmt) : "—"}
+                            </td>
+                            <td className="td-amt">{money(line(item).total)}</td>
+                          </tr>
+                        );
+  };
+
+// Fallback height estimate (mm) for a BOQ row before it has been measured.
+// Based on the product column width (~58mm) and the badge row layout.
+function estimateBoqRowMm(item: R): number {
+  const nameChars = String(item.name || "").length + (item.optional ? 11 : 0);
+  const nameLines = Math.max(1, Math.ceil(nameChars / 34));
+  const desc = String(item.description || "").trim();
+  const descLines = desc && !String(item.name || "").toLowerCase().includes(desc.toLowerCase()) ? Math.ceil(desc.length / 52) : 0;
+  const pills = ["NOVIQ", item.series, item.technology, item.material, item.edgeColor, item.panelColor, item.module ? `${item.module}M` : ""]
+    .filter(Boolean)
+    .map((t) => String(t).length * 5.2 + 18);
+  if (item.sku) pills.push(String(item.sku).length * 5 + 16);
+  let pillRows = 1, rowWidth = 0;
+  for (const w of pills) {
+    if (rowWidth && rowWidth + w > 215) { pillRows++; rowWidth = 0; }
+    rowWidth += w + 4;
+  }
+  if (getItemFeatureTag(item)) pillRows++;
+  const textPx = nameLines * 15 + descLines * 11.5 + pillRows * 21 + 14;
+  return Math.max(24, textPx / (96 / 25.4)) + 1;
+}
+
+  const paginateFloor = (floor: R, floorIndex: number) => {
     const pages: R[] = [];
     let currentPageRooms: R[] = [];
     let currentUsed = 0;
@@ -6557,44 +6668,25 @@ function getDecidedSwitchSeries(snap: R): DecidedSwitchInfo | null {
     const mapLines = activeRoomsCount > 0 ? Math.ceil(activeRoomsCount / 5) : 0;
     const mapHeightMm = activeRoomsCount > 0 ? Math.min(24, 10 + mapLines * 4.5) : 0;
 
-    // Safe room budget calculations:
-    // Total page usable height from top padding (14mm) to footer clearance line is ~245mm.
-    // On Page 1 (isFirst === true):
-    // - qpdfhead: ~16mm
-    // - qsectiontitle: ~22mm
-    // - qfloormap: mapHeightMm (10-24mm) + 4mm margin
-    // Total top overhead on Page 1: ~42mm + mapHeightMm (for 18 areas = ~66mm)
-    // Budget on Page 1: 245 - (42 + mapHeightMm) => ~179mm
-    //
-    // Continuation pages (isFirst === false):
-    // - qpdfhead: ~16mm
-    // - qsectiontitle (compact continued header): ~16mm
-    // Total top overhead on Continuation page: ~32mm
-    // Budget on Continuation page: 245 - 32 = 190mm (leaves 30mm+ safe buffer before footer)
+    // Page budgets in mm, measured from the rendered A4 page (295.5mm tall,
+    // 13mm top padding, 25mm reserved for the footer): about 255mm of usable
+    // height after a small safety margin.
+    // - First page of a floor: header + section title (~43mm) + floor map.
+    // - Continuation pages: header + compact title (~34mm).
+    const USABLE_MM = 255;
     const getBudget = (isFirst: boolean) => {
       if (isFirst) {
-        return Math.max(110, 245 - (42 + mapHeightMm));
+        return Math.max(110, USABLE_MM - (43 + mapHeightMm));
       }
-      return 190;
+      return USABLE_MM - 34;
     };
 
-    const getItemHeight = (item: R) => {
-      const hasFeature = !!getItemFeatureTag(item);
-      const pillCount = [
-        item.series,
-        item.technology,
-        item.material,
-        item.edgeColor,
-        item.panelColor,
-        item.module,
-      ].filter(Boolean).length;
-      const hasDesc = item.description && item.description.trim().length > 15;
-
-      // Actual row height: 78px photo wrap is 20.6mm + padding = ~23mm base
-      let h = 26;
-      if (pillCount >= 4 || hasFeature) h += 2.5;
-      if (hasDesc && pillCount >= 4) h += 1.5;
-      return Math.min(30, h); // 26mm - 30mm
+    // Uses the row's real rendered height when it has been measured, and a
+    // text-length estimate otherwise (first render, or before fonts load).
+    const getItemHeight = (item: R, key: string) => {
+      const measured = measuredRows[key];
+      if (measured) return measured + 0.5;
+      return estimateBoqRowMm(item);
     };
 
     const pushCurrentPage = () => {
@@ -6630,10 +6722,10 @@ function getDecidedSwitchSeries(snap: R): DecidedSwitchInfo | null {
       let chunkIdx = 0;
       while (itemIdx < items.length) {
         const curBudget = getBudget(pages.length === 0);
-        // Room banner (~12mm) + thead (~8mm) = 20mm (chunk 0)
-        // Continued banner (~8mm) + thead (~8mm) = 16mm
-        const overhead = chunkIdx === 0 ? 20 : 16;
-        const firstItemH = getItemHeight(items[itemIdx]);
+        // Room banner with capability tags (~13mm) + table header (~7mm)
+        // + gap below the table (~4mm). Continued chunks show the same banner.
+        const overhead = 24;
+        const firstItemH = getItemHeight(items[itemIdx], `${floorIndex}:${rIdx}:${itemIdx}`);
 
         // If starting a new room and remaining space cannot hold overhead + at least 1 item,
         // break to next page immediately so the room starts cleanly!
@@ -6652,7 +6744,7 @@ function getDecidedSwitchSeries(snap: R): DecidedSwitchInfo | null {
         let count = 0;
         let chunkItemHeight = 0;
         for (let i = itemIdx; i < items.length; i++) {
-          const itmH = getItemHeight(items[i]);
+          const itmH = getItemHeight(items[i], `${floorIndex}:${rIdx}:${i}`);
           if (chunkItemHeight + itmH <= available) {
             chunkItemHeight += itmH;
             count++;
@@ -6693,7 +6785,7 @@ function getDecidedSwitchSeries(snap: R): DecidedSwitchInfo | null {
   };
 
   const scopePages = floors.flatMap((floor: R, floorIndex: number) => {
-    const pages = paginateFloor(floor);
+    const pages = paginateFloor(floor, floorIndex);
     return pages.map((page: R, pageIndex: number) => ({
       floor,
       floorIndex,
@@ -6728,6 +6820,35 @@ function getDecidedSwitchSeries(snap: R): DecidedSwitchInfo | null {
       className={`qpaper qpaperpremium ${designClass} qformat-${pdfFormat} qtemplate-${templateId} ${branding.showStandardImages === false ? "qhideimages" : ""}`}
       style={templateStyle}
     >
+      {/* Hidden copy of every BOQ table, used only to measure row heights for
+          pagination. It is a div, not a section, so it is never exported. */}
+      <div className="qpaperscope qmeasure" ref={measureRef} aria-hidden="true" data-fonts={fontsReady}>
+        {floors.map((floor: R, fIdx: number) =>
+          (floor.rooms || []).map((room: R, rIdx: number) =>
+            (room.items || []).length ? (
+              <table className="qboqtable" key={`${fIdx}-${rIdx}`}>
+                <colgroup>
+                  <col className="col-sno" style={{ width: "32px" }} />
+                  <col className="col-img" style={{ width: "112px" }} />
+                  <col className="col-details" />
+                  <col className="col-qty" style={{ width: "36px" }} />
+                  <col className="col-unit" style={{ width: "36px" }} />
+                  <col className="col-rate" style={{ width: "66px" }} />
+                  <col className="col-disc" style={{ width: "38px" }} />
+                  <col className="col-discamt" style={{ width: "58px" }} />
+                  <col className="col-amt" style={{ width: "76px" }} />
+                </colgroup>
+                <tbody>
+                  {(room.items || []).map((item: R, iIdx: number) =>
+                    renderBoqRow(item, iIdx, iIdx + 1, `${fIdx}:${rIdx}:${iIdx}`),
+                  )}
+                </tbody>
+              </table>
+            ) : null,
+          ),
+        )}
+      </div>
+
       {/* PAGE 1: PROJECT COVER + CUSTOMER DETAILS */}
       <section className="qcover">
         <div className="qcoverglow" />
@@ -7102,67 +7223,9 @@ function getDecidedSwitchSeries(snap: R): DecidedSwitchInfo | null {
                       </tr>
                     </thead>
                     <tbody>
-                      {(room.items || []).map((item: R, index: number) => {
-                        const sno = (room.startSno || 1) + index;
-                        const isDuplicateDesc =
-                          item.description &&
-                          (item.description.trim() === item.name.trim() ||
-                            item.name.toLowerCase().includes(item.description.trim().toLowerCase()) ||
-                            item.description.toLowerCase().includes(item.name.trim().toLowerCase()));
-                        const itemQty = Number(item.qty || 1);
-                        const itemPrice = Number(item.price || 0);
-                        const discPercent = Number(item.discount || 0);
-                        const discAmt = discPercent > 0 ? Math.round(itemPrice * itemQty * (discPercent / 100)) : 0;
-                        return (
-                          <tr key={index} className="qboqrow">
-                            <td className="td-sno">{sno}</td>
-                            <td className="td-img">
-                              <div className="qboqimgwrap">
-                                <img
-                                  src={resolveImageUrl(item.image) || logo}
-                                  alt=""
-                                  onError={(e) => onImageErrorFallback(e, logo)}
-                                />
-                              </div>
-                            </td>
-                            <td className="td-details">
-                              <b>
-                                {item.name} {item.optional ? "(Optional)" : ""}
-                              </b>
-                              {item.description && !isDuplicateDesc && (
-                                <small>{item.description}</small>
-                              )}
-                              <div className="qitem-pills">
-                                <span className="item-pill-badge noviq-badge"><span className="qpilltext">NOVIQ</span></span>
-                                {item.series && <span className="item-pill-badge series"><span className="qpilltext">{item.series}</span></span>}
-                                {item.technology && <span className="item-pill-badge tech"><span className="qpilltext">{item.technology}</span></span>}
-                                {item.material && <span className="item-pill-badge mat"><span className="qpilltext">{item.material}</span></span>}
-                                {item.edgeColor && <span className="item-pill-badge edge"><span className="qpilltext">{item.edgeColor}</span></span>}
-                                {item.panelColor && <span className="item-pill-badge panel"><span className="qpilltext">{item.panelColor}</span></span>}
-                                {item.module && (
-                                  <span className="item-pill-badge mod">
-                                    <span className="qpilltext">
-                                      {String(item.module).toUpperCase().endsWith("M") ? item.module : `${item.module}M`}
-                                    </span>
-                                  </span>
-                                )}
-                                {getItemFeatureTag(item) && <span className="item-pill-badge feature"><span className="qpilltext">✦ {getItemFeatureTag(item)}</span></span>}
-                                {item.sku && <span className="qitemsku"><span className="qpilltext">{item.sku}</span></span>}
-                              </div>
-                            </td>
-                            <td className="td-qty">{wholeQty(item.qty)}</td>
-                            <td className="td-unit">{item.unit || "Nos"}</td>
-                            <td className="td-rate">{money(itemPrice)}</td>
-                            <td className="td-disc">
-                              {discPercent > 0 ? `${discPercent}%` : "—"}
-                            </td>
-                            <td className="td-discamt">
-                              {discAmt > 0 ? money(discAmt) : "—"}
-                            </td>
-                            <td className="td-amt">{money(line(item).total)}</td>
-                          </tr>
-                        );
-                      })}
+                      {(room.items || []).map((item: R, index: number) =>
+                        renderBoqRow(item, index, (room.startSno || 1) + index),
+                      )}
                     </tbody>
                   </table>
                 </div>

@@ -1,0 +1,181 @@
+/* ==========================================================================
+   Document layout fixes for the quotation proposal and the tax invoice.
+
+   Loaded after globals.css (see app/layout.tsx), so these rules win over the
+   older layered styles. Each block says which problem it fixes. Everything
+   here applies to the on-screen preview and to the exported PDF, which is
+   rendered from the same DOM.
+   ========================================================================== */
+
+/* ---------- Quotation: hidden measuring table (used for pagination) ------- */
+.qpaperpremium .qmeasure {
+  position: absolute !important;
+  left: -10000px !important;
+  top: 0 !important;
+  width: 180mm !important;
+  height: auto !important;
+  min-height: 0 !important;
+  max-height: none !important;
+  padding: 0 !important;
+  margin: 0 !important;
+  overflow: visible !important;
+  visibility: hidden !important;
+  pointer-events: none !important;
+  box-shadow: none !important;
+  border: 0 !important;
+  background: none !important;
+}
+
+/* ---------- Quotation: one page grid for every page type -----------------
+   Pages used three different paddings (13/15mm, 14/16mm and 10/16mm), so
+   headers, content and footers jumped sideways between pages. */
+.qpaperpremium:not(.qminimal) > section,
+.qpaperpremium:not(.qminimal) > section.qpaperclosing.qpaperterms {
+  padding: 13mm 15mm 25mm !important;
+}
+.qpaperpremium:not(.qminimal) > section > .qpdffoot,
+.qpaperpremium .qpdffoot {
+  position: absolute !important;
+  left: 15mm !important;
+  right: 15mm !important;
+  bottom: 8mm !important;
+  margin: 0 !important;
+  padding: 2.5mm 0 0 !important;
+  display: grid !important;
+  grid-template-columns: minmax(0, 1fr) auto auto !important;
+  column-gap: 6mm !important;
+  align-items: center !important;
+  font-size: 7.5px !important;
+  line-height: 1.3 !important;
+  letter-spacing: 0.06em !important;
+}
+/* Footers wrapped onto two ragged lines on most pages. Keep them on one line. */
+.qpaperpremium .qpdffoot > span {
+  min-width: 0 !important;
+  white-space: nowrap !important;
+  overflow: hidden !important;
+  text-overflow: ellipsis !important;
+}
+.qpaperpremium .qpdffoot > span:nth-child(2) { text-align: center !important; }
+.qpaperpremium .qpdffoot > span:last-child { text-align: right !important; }
+
+/* ---------- Quotation: cover page ---------------------------------------- */
+/* The meta tiles sat in a 3-column grid, but an old rule forced the 3rd tile
+   into column 1, leaving a hole in row 1 and pushing "Prepared by" into a
+   clipped 3rd row. */
+.qpaperpremium .qcovermeta {
+  grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+  grid-auto-rows: auto !important;
+  gap: 3mm 4mm !important;
+  padding: 4mm 5mm !important;
+  height: auto !important;
+  min-height: 0 !important;
+  overflow: visible !important;
+  margin-bottom: 5mm !important;
+}
+.qpaperpremium .qcovermeta > span,
+.qpaperpremium .qcovermeta > span:nth-child(3) {
+  grid-column: auto !important;
+  min-height: 0 !important;
+  padding: 2.5mm 3.5mm 2.5mm 0 !important;
+  justify-content: flex-start !important;
+}
+.qpaperpremium .qcovermeta > span b {
+  overflow-wrap: anywhere !important;
+}
+
+/* Issued-by / client cards touched the scope box below them. */
+.qpaperpremium .qcover-parties-grid {
+  margin-top: 6mm !important;
+  margin-bottom: 5mm !important;
+  align-items: stretch !important;
+}
+
+/* Cover footer: the company name was 20px with wide tracking, so it and
+   "Page 1 of N" wrapped onto two lines each. */
+.qpaperpremium .qcover > footer {
+  display: grid !important;
+  grid-template-columns: auto minmax(0, 1fr) auto !important;
+  align-items: center !important;
+  column-gap: 6mm !important;
+}
+.qpaperpremium .qcover > footer > span,
+.qpaperpremium .qcover > footer > small {
+  white-space: nowrap !important;
+  overflow: hidden !important;
+  text-overflow: ellipsis !important;
+  min-width: 0 !important;
+}
+.qpaperpremium .qcover > footer > span:first-child {
+  font-size: 14px !important;
+  letter-spacing: 0.16em !important;
+}
+.qpaperpremium .qcover > footer > small {
+  text-align: center !important;
+  font-size: 7.5px !important;
+}
+.qpaperpremium .qcover > footer > span:last-child {
+  font-family: inherit !important;
+  font-size: 8px !important;
+  letter-spacing: 0.08em !important;
+  margin-left: 0 !important;
+  color: rgba(255, 255, 255, 0.75) !important;
+}
+
+/* ---------- Quotation: BOQ tables ---------------------------------------- */
+/* Amounts ran into the table's right border. */
+.qboqtable th.th-amt,
+.qboqtable td.td-amt,
+.qboqtable thead th.th-amt {
+  padding-right: 8px !important;
+}
+
+/* ---------- Quotation: commercial and closing pages ----------------------- */
+/* These paragraphs were laid out as flex rows, so every bold fragment
+   ("QT-1145", the amount, "3-5 working days") became its own column. */
+.qpaperpremium .qacceptancetext,
+.qpaperpremium .qprojecttimelinebox p {
+  display: block !important;
+}
+.qpaperpremium .qacceptancetext b,
+.qpaperpremium .qprojecttimelinebox p b,
+.qpaperpremium .qpaperfinance .qprojecttimelinebox p b {
+  display: inline !important;
+  font-size: inherit !important;
+  color: inherit;
+  font-weight: 700 !important;
+}
+
+/* ---------- Tax invoice ---------------------------------------------------- */
+/* Long headers ("Discount", "Taxable Value") ran into each other. */
+.invoicetable th {
+  white-space: normal !important;
+  line-height: 1.2 !important;
+  vertical-align: bottom !important;
+  padding: 6px 4px !important;
+  overflow-wrap: normal !important;
+}
+.invoicetable td {
+  padding: 5px 4px !important;
+}
+.invoicetable th:first-child,
+.invoicetable td:first-child { padding-left: 6px !important; }
+.invoicetable th:last-child,
+.invoicetable td:last-child { padding-right: 8px !important; }
+.invoicetable td:nth-child(n + 3) {
+  white-space: nowrap !important;
+  font-variant-numeric: tabular-nums !important;
+}
+
+/* The SKU chip sat on top of the last line of long descriptions. */
+.invoicetable .itemdesc {
+  line-height: 1.38 !important;
+  padding-bottom: 1px !important;
+}
+.invoicetable .itemsku {
+  display: block !important;
+  width: fit-content !important;
+  max-width: 100% !important;
+  margin-top: 5px !important;
+  overflow-wrap: anywhere !important;
+}

@@ -385,18 +385,18 @@
 /* Site-wide screen readability. Print and PDF typography remain independent. */
 @media screen {
   body { font-size: 16px; line-height: 1.55; }
-  .workspace :is(p, small, label, button, input, select, textarea, td, th, li):not(.qpaper *) {
+  .workspace :is(p, small, label, button, input, select, textarea, td, th, li):not(.qpaper *, .taxinvoicepaper *) {
     font-size: 14px !important;
     line-height: 1.45;
   }
-  .workspace article :is(span, small, em):not(.qpaper *),
-  .workspace [class*="row"] :is(span, small, em):not(.qpaper *),
-  .workspace [class*="table"] :is(span, small, em):not(.qpaper *) {
+  .workspace article :is(span, small, em):not(.qpaper *, .taxinvoicepaper *),
+  .workspace [class*="row"] :is(span, small, em):not(.qpaper *, .taxinvoicepaper *),
+  .workspace [class*="table"] :is(span, small, em):not(.qpaper *, .taxinvoicepaper *) {
     font-size: 13px !important;
     line-height: 1.45;
   }
-  .workspace article :is(b, strong):not(.qpaper *),
-  .workspace [class*="row"] :is(b, strong):not(.qpaper *) {
+  .workspace article :is(b, strong):not(.qpaper *, .taxinvoicepaper *),
+  .workspace [class*="row"] :is(b, strong):not(.qpaper *, .taxinvoicepaper *) {
     font-size: 14px !important;
     line-height: 1.4;
   }
@@ -404,9 +404,9 @@
   .workspace select,
   .workspace textarea,
   .workspace button { min-height: 42px; }
-  .workspace h1:not(.qpaper *) { font-size: 34px; line-height: 1.15; }
-  .workspace h2:not(.qpaper *) { font-size: 22px; line-height: 1.2; }
-  .workspace h3:not(.qpaper *) { font-size: 17px; line-height: 1.25; }
+  .workspace h1:not(.qpaper *, .taxinvoicepaper *) { font-size: 34px; line-height: 1.15; }
+  .workspace h2:not(.qpaper *, .taxinvoicepaper *) { font-size: 22px; line-height: 1.2; }
+  .workspace h3:not(.qpaper *, .taxinvoicepaper *) { font-size: 17px; line-height: 1.25; }
   .sidebar nav button { font-size: 15px !important; }
   .sidebar .brand b { font-size: 16px; }
   .sidebar .brand small,
@@ -1712,7 +1712,7 @@
     letter-spacing: 0.09em !important;
     text-transform: uppercase;
   }
-  .modulehero h1, .controltop h1, .leadhero h1, .customerhero h1, .itemshero h1, .projecthero h1, .workspace h1:not(.qpaper *) {
+  .modulehero h1, .controltop h1, .leadhero h1, .customerhero h1, .itemshero h1, .projecthero h1, .workspace h1:not(.qpaper *, .taxinvoicepaper *) {
     margin: 4px 0 !important;
     color: var(--text) !important;
     font-size: 28px !important;
@@ -1727,19 +1727,19 @@
     line-height: 1.5 !important;
   }
 
-  .workspace h2:not(.qpaper *) {
+  .workspace h2:not(.qpaper *, .taxinvoicepaper *) {
     font-size: 18px !important;
     line-height: 1.4 !important;
     font-weight: 700 !important;
     color: var(--text);
   }
-  .workspace h3:not(.qpaper *) {
+  .workspace h3:not(.qpaper *, .taxinvoicepaper *) {
     font-size: 15px !important;
     line-height: 1.4 !important;
     font-weight: 600 !important;
     color: var(--text);
   }
-  .workspace :is(p, li):not(.qpaper *) {
+  .workspace :is(p, li):not(.qpaper *, .taxinvoicepaper *) {
     font-size: 13.5px !important;
     line-height: 1.5 !important;
   }
@@ -1992,7 +1992,7 @@
   }
 
   /* Form Inputs & Controls */
-  .workspace :is(input, select, textarea):not(.qpaper *) {
+  .workspace :is(input, select, textarea):not(.qpaper *, .taxinvoicepaper *) {
     min-height: 40px !important;
     border: 1px solid var(--border-strong) !important;
     border-radius: var(--control-radius) !important;
@@ -2003,12 +2003,12 @@
     box-shadow: var(--shadow-xs) !important;
     transition: all 0.18s ease !important;
   }
-  .workspace :is(input, select, textarea):not(.qpaper *):focus {
+  .workspace :is(input, select, textarea):not(.qpaper *, .taxinvoicepaper *):focus {
     border-color: var(--brand) !important;
     outline: 0 !important;
     box-shadow: 0 0 0 3px rgba(2, 132, 199, 0.14) !important;
   }
-  .workspace textarea:not(.qpaper *) {
+  .workspace textarea:not(.qpaper *, .taxinvoicepaper *) {
     min-height: 96px !important;
     resize: vertical;
   }
