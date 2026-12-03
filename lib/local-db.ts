@@ -58,6 +58,17 @@ export function initLocalDb(dbPath: string) {
     }
   }
 
+  // Columns added to the app after the 0011 schema snapshot. Add them to
+  // databases created before they existed, otherwise saving those records fails.
+  const addedColumns: Array<[string, string, string]> = [
+    ["expenses", "vehicle_mileage", "REAL"],
+    ["expenses", "petrol_price", "REAL"],
+  ];
+  for (const [table, column, type] of addedColumns) {
+    const existing = (db.prepare(`PRAGMA table_info("${table}")`).all() as Array<{ name: string }>).map(c => c.name);
+    if (existing.length && !existing.includes(column)) db.exec(`ALTER TABLE "${table}" ADD COLUMN "${column}" ${type}`);
+  }
+
   // Check if products need seeding
   const productCount = db.prepare("SELECT COUNT(*) as count FROM products").all()[0]?.count || 0;
   const catalogPath = path.join(process.cwd(), "tmp/import/full-catalog.json");
