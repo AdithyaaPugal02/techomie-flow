@@ -1,0 +1,552 @@
+/* ==========================================================================
+   Extra quotation designs (loaded from app/layout.tsx after document-layout.css): Noir Gold, Ivory Editorial and Compact Ledger.
+
+   All three reuse the premium proposal markup (QuotePaperPremium), so they
+   share its page grid and its measured BOQ pagination: the hidden measuring
+   table sits inside the same .qtemplate-* article, so row heights are read
+   with these styles applied and rows never run under the footer.
+
+   Each design sets a handful of tokens; the shared rules below apply them to
+   every page type. Rules are scoped to .qpaperpremium.qpaperpremium.qpaperpremium.qtemplate-<id> and
+   loaded after document-layout.css, so they win over the older layered
+   styles without touching the default Luxury design.
+   ========================================================================== */
+
+.qpaperpremium.qpaperpremium.qpaperpremium.qtemplate-noir {
+  --t-page: #101114;
+  --t-cover: #0a0b0d;
+  --t-card: #17191d;
+  --t-card-2: #1d2024;
+  --t-ink: #ece6d9;
+  --t-strong: #ffffff;
+  --t-muted: #9d978b;
+  --t-line: #2c2e33;
+  --t-accent: #c9a96a;
+  --t-accent-ink: #14120d;
+  --t-band: #0a0b0d;
+  --t-band-ink: #f3ead6;
+  --t-thead: #1d2024;
+  --t-thead-ink: #c9a96a;
+  --t-stripe: #14161a;
+  --t-head-font: Georgia, "Times New Roman", serif;
+  --t-body-font: Arial, Helvetica, sans-serif;
+  --t-radius: 4px;
+}
+
+.qpaperpremium.qpaperpremium.qpaperpremium.qtemplate-editorial {
+  --t-page: #fbf7ef;
+  --t-cover: #f6f0e4;
+  --t-card: #fffdf8;
+  --t-card-2: #f4ede0;
+  --t-ink: #2d2720;
+  --t-strong: #1d1813;
+  --t-muted: #7c7163;
+  --t-line: #e1d6c3;
+  --t-accent: #b0532c;
+  --t-accent-ink: #ffffff;
+  --t-band: #2d2720;
+  --t-band-ink: #fbf7ef;
+  --t-thead: #efe6d6;
+  --t-thead-ink: #5c5145;
+  --t-stripe: #f8f2e7;
+  --t-head-font: Georgia, "Times New Roman", serif;
+  --t-body-font: Georgia, "Times New Roman", serif;
+  --t-radius: 0px;
+}
+
+.qpaperpremium.qpaperpremium.qpaperpremium.qtemplate-ledger {
+  --t-page: #ffffff;
+  --t-cover: #ffffff;
+  --t-card: #ffffff;
+  --t-card-2: #f3f5f7;
+  --t-ink: #1f2933;
+  --t-strong: #0b1117;
+  --t-muted: #66727f;
+  --t-line: #d5dbe1;
+  --t-accent: var(--doc-primary, #0aa9e8);
+  --t-accent-ink: #ffffff;
+  --t-band: #24303c;
+  --t-band-ink: #ffffff;
+  --t-thead: #e9edf1;
+  --t-thead-ink: #24303c;
+  --t-stripe: #f6f8fa;
+  --t-head-font: var(--font-inter), Inter, Arial, sans-serif;
+  --t-body-font: var(--font-inter), Inter, Arial, sans-serif;
+  --t-radius: 2px;
+}
+
+/* ---------- Shared: page, text and surfaces ------------------------------ */
+.qpaperpremium.qpaperpremium.qpaperpremium:is(.qtemplate-noir, .qtemplate-editorial, .qtemplate-ledger) {
+  font-family: var(--t-body-font) !important;
+  color: var(--t-ink) !important;
+}
+.qpaperpremium.qpaperpremium.qpaperpremium:is(.qtemplate-noir, .qtemplate-editorial, .qtemplate-ledger) > section {
+  background: var(--t-page) !important;
+  color: var(--t-ink) !important;
+}
+.qpaperpremium.qpaperpremium.qpaperpremium:is(.qtemplate-noir, .qtemplate-editorial, .qtemplate-ledger) > section::before,
+.qpaperpremium.qpaperpremium.qpaperpremium:is(.qtemplate-noir, .qtemplate-editorial, .qtemplate-ledger) > section::after,
+.qpaperpremium.qpaperpremium.qpaperpremium:is(.qtemplate-noir, .qtemplate-editorial, .qtemplate-ledger) .qcoverglow {
+  display: none !important;
+  content: none !important;
+}
+
+/* Strip the Luxury design's fills, gradients and shadows; the tokens below
+   put back the surfaces each design needs. */
+.qpaperpremium.qpaperpremium.qpaperpremium:is(.qtemplate-noir, .qtemplate-editorial, .qtemplate-ledger) > section :where(div, article, header, footer, table, thead, tbody, tr, th, td, ul, li, p, span, small, b, strong, h1, h2, h3, h4) {
+  background-color: transparent !important;
+  background-image: none !important;
+  box-shadow: none !important;
+  border-color: var(--t-line) !important;
+  text-shadow: none !important;
+  backdrop-filter: none !important;
+}
+.qpaperpremium.qpaperpremium.qpaperpremium:is(.qtemplate-noir, .qtemplate-editorial, .qtemplate-ledger) > section :is(h1, h2, h3, h4, b, strong, td, th, p, li, span, small, label, div) {
+  color: var(--t-ink) !important;
+}
+.qpaperpremium.qpaperpremium.qpaperpremium:is(.qtemplate-noir, .qtemplate-editorial, .qtemplate-ledger) > section :is(h1, h2, h3) {
+  font-family: var(--t-head-font) !important;
+  color: var(--t-strong) !important;
+}
+
+/* Cards and boxes */
+.qpaperpremium.qpaperpremium.qpaperpremium:is(.qtemplate-noir, .qtemplate-editorial, .qtemplate-ledger) > section :is(
+  article, .qcovermeta, .qparty-card, .qscopebrief, .qfloormap, .qfloortablebox,
+  .qcommercialtermsbox, .qinstallationchargesbox, .qprojecttimelinebox, .qprojectsummarytablebox,
+  .qscopesummarybox, .qscopebox, .qpolicybox, .qsitereadinessbox, .qwarrantycard, .qbankcard,
+  .qsignbox, .qsubsystemcard, .qscenecardnew, .qwhytechomieblock, .qlocalcontrolcard,
+  .qmilestones > *, .qcoverproposed, .qdecidedswitchshowcase
+) {
+  background-color: var(--t-card) !important;
+  border: 1px solid var(--t-line) !important;
+  border-radius: var(--t-radius) !important;
+}
+.qpaperpremium.qpaperpremium.qpaperpremium:is(.qtemplate-noir, .qtemplate-editorial, .qtemplate-ledger) .qcovermeta > span,
+.qpaperpremium.qpaperpremium.qpaperpremium:is(.qtemplate-noir, .qtemplate-editorial, .qtemplate-ledger) .qbankgrid > * {
+  background-color: transparent !important;
+  border: 0 !important;
+}
+
+/* Accent labels: the small caps eyebrow over every title and card */
+.qpaperpremium.qpaperpremium.qpaperpremium:is(.qtemplate-noir, .qtemplate-editorial, .qtemplate-ledger) > section :is(
+  .qsectiontitle small, .qpdfhead small, .qcovermeta small, .qparty-card small, .qcoverbody > small,
+  .qsubsystembadge, .qscopesummaryhead small, .qcoverproposed small, .qbankhead small,
+  .qsigntitle, .qscopebox small, .qtermgrid small, .qpdfcards small, .qsubheading
+) {
+  color: var(--t-accent) !important;
+}
+.qpaperpremium.qpaperpremium.qpaperpremium:is(.qtemplate-noir, .qtemplate-editorial, .qtemplate-ledger) > section :is(
+  .qsectiontitle > span, .qintrohero p, .qscenedesc, .qboqtable td.td-details small,
+  .qboqtable td.td-unit, .qboqtable td.td-disc, .qboqtable td.td-discamt, .qboqtable td.td-sno,
+  .qpdffoot span, .qfloormap small, .qparty-contacts, .qcover > footer small
+) {
+  color: var(--t-muted) !important;
+}
+
+/* Header and footer rules */
+.qpaperpremium.qpaperpremium.qpaperpremium:is(.qtemplate-noir, .qtemplate-editorial, .qtemplate-ledger) .qpdfhead {
+  border-bottom: 1px solid var(--t-line) !important;
+}
+.qpaperpremium.qpaperpremium.qpaperpremium:is(.qtemplate-noir, .qtemplate-editorial, .qtemplate-ledger) .qpdfhead b {
+  color: var(--t-strong) !important;
+}
+.qpaperpremium.qpaperpremium.qpaperpremium:is(.qtemplate-noir, .qtemplate-editorial, .qtemplate-ledger) .qpdffoot {
+  border-top: 1px solid var(--t-line) !important;
+}
+
+/* Pills, tags and chips */
+.qpaperpremium.qpaperpremium.qpaperpremium:is(.qtemplate-noir, .qtemplate-editorial, .qtemplate-ledger) :is(.item-pill-badge, .qitemsku, .qroomcap-tag, .qcoverscopetag) {
+  background-color: transparent !important;
+  border: 1px solid var(--t-line) !important;
+  border-radius: var(--t-radius) !important;
+  box-shadow: none !important;
+}
+.qpaperpremium.qpaperpremium.qpaperpremium:is(.qtemplate-noir, .qtemplate-editorial, .qtemplate-ledger) :is(.item-pill-badge, .qitemsku, .qroomcap-tag, .qcoverscopetag) :is(span, b) {
+  color: var(--t-muted) !important;
+}
+.qpaperpremium.qpaperpremium.qpaperpremium:is(.qtemplate-noir, .qtemplate-editorial, .qtemplate-ledger) .item-pill-badge.noviq-badge {
+  border-color: var(--t-accent) !important;
+}
+.qpaperpremium.qpaperpremium.qpaperpremium:is(.qtemplate-noir, .qtemplate-editorial, .qtemplate-ledger) .item-pill-badge.noviq-badge span,
+.qpaperpremium.qpaperpremium.qpaperpremium:is(.qtemplate-noir, .qtemplate-editorial, .qtemplate-ledger) .item-pill-badge.feature span {
+  color: var(--t-accent) !important;
+}
+
+/* Dark bands: room banners, totals, closing banner */
+.qpaperpremium.qpaperpremium.qpaperpremium:is(.qtemplate-noir, .qtemplate-editorial, .qtemplate-ledger) > section :is(.qroombanner, .qgrandtotalrow, .qclosingbanner, .qgrandbar, .qfeaturesfooterbar) {
+  background-color: var(--t-band) !important;
+  border-color: var(--t-band) !important;
+  border-left: 3px solid var(--t-accent) !important;
+}
+.qpaperpremium.qpaperpremium.qpaperpremium:is(.qtemplate-noir, .qtemplate-editorial, .qtemplate-ledger) > section :is(.qroombanner, .qgrandtotalrow, .qclosingbanner, .qgrandbar, .qfeaturesfooterbar) :is(b, strong, span, small, td, th, p, div, h3) {
+  color: var(--t-band-ink) !important;
+}
+.qpaperpremium.qpaperpremium.qpaperpremium:is(.qtemplate-noir, .qtemplate-editorial, .qtemplate-ledger) .qroombanner > span,
+.qpaperpremium.qpaperpremium.qpaperpremium:is(.qtemplate-noir, .qtemplate-editorial, .qtemplate-ledger) .qclosingbanner small {
+  color: var(--t-accent) !important;
+}
+.qpaperpremium.qpaperpremium.qpaperpremium:is(.qtemplate-noir, .qtemplate-editorial, .qtemplate-ledger) .qroombanner .qroomcap-tag {
+  border-color: color-mix(in srgb, var(--t-band-ink) 30%, transparent) !important;
+}
+.qpaperpremium.qpaperpremium.qpaperpremium:is(.qtemplate-noir, .qtemplate-editorial, .qtemplate-ledger) .qroombanner .qroomcap-tag,
+.qpaperpremium.qpaperpremium.qpaperpremium:is(.qtemplate-noir, .qtemplate-editorial, .qtemplate-ledger) .qroombanner .qroomcap-tag * {
+  color: color-mix(in srgb, var(--t-band-ink) 80%, transparent) !important;
+}
+
+/* BOQ table */
+.qpaperpremium.qpaperpremium.qpaperpremium:is(.qtemplate-noir, .qtemplate-editorial, .qtemplate-ledger) .qboqtable {
+  border: 1px solid var(--t-line) !important;
+  border-top: 0 !important;
+}
+.qpaperpremium.qpaperpremium.qpaperpremium:is(.qtemplate-noir, .qtemplate-editorial, .qtemplate-ledger) .qboqtable thead tr,
+.qpaperpremium.qpaperpremium.qpaperpremium:is(.qtemplate-noir, .qtemplate-editorial, .qtemplate-ledger) .qboqtable thead th {
+  background-color: var(--t-thead) !important;
+  color: var(--t-thead-ink) !important;
+}
+.qpaperpremium.qpaperpremium.qpaperpremium:is(.qtemplate-noir, .qtemplate-editorial, .qtemplate-ledger) .qboqtable td {
+  border-bottom: 1px solid var(--t-line) !important;
+}
+.qpaperpremium.qpaperpremium.qpaperpremium:is(.qtemplate-noir, .qtemplate-editorial, .qtemplate-ledger) .qboqrow:nth-child(even) td {
+  background-color: var(--t-stripe) !important;
+}
+.qpaperpremium.qpaperpremium.qpaperpremium:is(.qtemplate-noir, .qtemplate-editorial, .qtemplate-ledger) .qboqtable td.td-details b,
+.qpaperpremium.qpaperpremium.qpaperpremium:is(.qtemplate-noir, .qtemplate-editorial, .qtemplate-ledger) .qboqtable td.td-qty {
+  color: var(--t-strong) !important;
+}
+.qpaperpremium.qpaperpremium.qpaperpremium:is(.qtemplate-noir, .qtemplate-editorial, .qtemplate-ledger) .qboqtable td.td-amt {
+  color: var(--t-accent) !important;
+}
+.qpaperpremium.qpaperpremium.qpaperpremium:is(.qtemplate-noir, .qtemplate-editorial, .qtemplate-ledger) .qboqtable .qboqimgwrap {
+  border: 1px solid var(--t-line) !important;
+  border-radius: var(--t-radius) !important;
+  background-color: #ffffff !important;
+}
+
+/* Simple tables on the summary and finance pages */
+.qpaperpremium.qpaperpremium.qpaperpremium:is(.qtemplate-noir, .qtemplate-editorial, .qtemplate-ledger) :is(.qfloortable, .qprojectsummarytable, .qscopesummarytable) thead :is(tr, th) {
+  background-color: var(--t-thead) !important;
+  color: var(--t-thead-ink) !important;
+}
+
+/* Check marks and crosses keep their meaning colours */
+.qpaperpremium.qpaperpremium.qpaperpremium:is(.qtemplate-noir, .qtemplate-editorial, .qtemplate-ledger) :is(.qcheck, .qwhycheck, .qbulletcheck) {
+  color: var(--t-accent) !important;
+}
+.qpaperpremium.qpaperpremium.qpaperpremium:is(.qtemplate-noir, .qtemplate-editorial, .qtemplate-ledger) .qcross {
+  color: #c2410c !important;
+}
+
+/* Accent chips: milestone numbers, warranty years, the "advantage" badge */
+.qpaperpremium.qpaperpremium.qpaperpremium:is(.qtemplate-noir, .qtemplate-editorial, .qtemplate-ledger) > section :is(.qmilestones article > i, .qwarrantybadge, .qwhybadge) {
+  background-color: var(--t-accent) !important;
+  border: 0 !important;
+  border-radius: var(--t-radius) !important;
+}
+.qpaperpremium.qpaperpremium.qpaperpremium:is(.qtemplate-noir, .qtemplate-editorial, .qtemplate-ledger) > section :is(.qmilestones article > i, .qwarrantybadge, .qwhybadge, .qwarrantybadge strong) {
+  color: var(--t-accent-ink) !important;
+}
+.qpaperpremium.qpaperpremium.qpaperpremium:is(.qtemplate-noir, .qtemplate-editorial, .qtemplate-ledger) > section .qmilestones article > i {
+  border-radius: 50% !important;
+}
+.qpaperpremium.qpaperpremium.qpaperpremium:is(.qtemplate-noir, .qtemplate-editorial, .qtemplate-ledger) > section :is(.qmilestones article b + *, .qmilestones article > b, .qmilestones article > strong) {
+  color: var(--t-strong) !important;
+}
+.qpaperpremium.qpaperpremium.qpaperpremium:is(.qtemplate-noir, .qtemplate-editorial, .qtemplate-ledger) > section .qscenesteps {
+  border-left: 2px solid var(--t-accent) !important;
+  background-color: var(--t-card-2) !important;
+}
+.qpaperpremium.qpaperpremium.qpaperpremium:is(.qtemplate-noir, .qtemplate-editorial, .qtemplate-ledger) > section .qscenesteps * {
+  color: var(--t-accent) !important;
+}
+.qpaperpremium.qpaperpremium.qpaperpremium:is(.qtemplate-noir, .qtemplate-editorial, .qtemplate-ledger) > section .qgrandtotalrow td:last-child strong {
+  color: var(--t-accent) !important;
+}
+
+/* ---------- Cover page ---------------------------------------------------- */
+.qpaperpremium.qpaperpremium.qpaperpremium:is(.qtemplate-noir, .qtemplate-editorial, .qtemplate-ledger) > section.qcover {
+  background: var(--t-cover) !important;
+  color: var(--t-ink) !important;
+}
+.qpaperpremium.qpaperpremium.qpaperpremium:is(.qtemplate-noir, .qtemplate-editorial, .qtemplate-ledger) .qcover > header {
+  border-bottom: 1px solid var(--t-line) !important;
+}
+.qpaperpremium.qpaperpremium.qpaperpremium:is(.qtemplate-noir, .qtemplate-editorial, .qtemplate-ledger) .qcover > footer {
+  border-top: 1px solid var(--t-line) !important;
+}
+.qpaperpremium.qpaperpremium.qpaperpremium:is(.qtemplate-noir, .qtemplate-editorial, .qtemplate-ledger) .qcover > header b {
+  font-family: var(--t-head-font) !important;
+}
+.qpaperpremium.qpaperpremium.qpaperpremium:is(.qtemplate-noir, .qtemplate-editorial, .qtemplate-ledger) .qcover > header b,
+.qpaperpremium.qpaperpremium.qpaperpremium:is(.qtemplate-noir, .qtemplate-editorial, .qtemplate-ledger) .qcover > footer > span:first-child {
+  color: var(--t-strong) !important;
+}
+.qpaperpremium.qpaperpremium.qpaperpremium:is(.qtemplate-noir, .qtemplate-editorial, .qtemplate-ledger) .qcover > header small {
+  color: var(--t-accent) !important;
+}
+.qpaperpremium.qpaperpremium.qpaperpremium:is(.qtemplate-noir, .qtemplate-editorial, .qtemplate-ledger) .qcoverbody h1 {
+  font-family: var(--t-head-font) !important;
+  color: var(--t-strong) !important;
+}
+.qpaperpremium.qpaperpremium.qpaperpremium:is(.qtemplate-noir, .qtemplate-editorial, .qtemplate-ledger) .qcoverbody p {
+  color: var(--t-muted) !important;
+}
+.qpaperpremium.qpaperpremium.qpaperpremium:is(.qtemplate-noir, .qtemplate-editorial, .qtemplate-ledger) .qcoverbody > small {
+  background-color: transparent !important;
+  border: 0 !important;
+  padding: 0 !important;
+  border-radius: 0 !important;
+}
+
+/* ==========================================================================
+   Noir Gold
+   ========================================================================== */
+.qpaperpremium.qpaperpremium.qpaperpremium.qtemplate-noir .qcoverbody > small {
+  letter-spacing: 0.32em !important;
+}
+.qpaperpremium.qpaperpremium.qpaperpremium.qtemplate-noir .qcoverbody h1 {
+  font-size: 46px !important;
+  font-weight: 400 !important;
+  letter-spacing: 0.01em !important;
+}
+.qpaperpremium.qpaperpremium.qpaperpremium.qtemplate-noir .qcoverbody::after {
+  content: "" !important;
+  display: block !important;
+  width: 24mm !important;
+  height: 1px !important;
+  margin-top: 6mm !important;
+  background: var(--t-accent) !important;
+}
+.qpaperpremium.qpaperpremium.qpaperpremium.qtemplate-noir .qcovermeta {
+  border-color: color-mix(in srgb, var(--t-accent) 45%, transparent) !important;
+}
+.qpaperpremium.qpaperpremium.qpaperpremium.qtemplate-noir .qcover > footer > span:first-child {
+  font-family: var(--t-head-font) !important;
+  color: var(--t-accent) !important;
+}
+.qpaperpremium.qpaperpremium.qpaperpremium.qtemplate-noir > section :is(.qsectiontitle h2, .qintrohero h2) {
+  font-weight: 400 !important;
+  letter-spacing: 0.01em !important;
+}
+.qpaperpremium.qpaperpremium.qpaperpremium.qtemplate-noir .qintrohero h2 span {
+  color: var(--t-accent) !important;
+}
+.qpaperpremium.qpaperpremium.qpaperpremium.qtemplate-noir .qpdfhead img,
+.qpaperpremium.qpaperpremium.qpaperpremium.qtemplate-noir .qcover > header img {
+  border-radius: 3px !important;
+}
+.qpaperpremium.qpaperpremium.qpaperpremium.qtemplate-noir .qboqtable thead th {
+  border-bottom: 1px solid var(--t-accent) !important;
+}
+.qpaperpremium.qpaperpremium.qpaperpremium.qtemplate-noir .qboqtable .qboqimgwrap {
+  background-color: #1f2227 !important;
+}
+
+/* ==========================================================================
+   Ivory Editorial
+   ========================================================================== */
+.qpaperpremium.qpaperpremium.qpaperpremium.qtemplate-editorial .qcover > header {
+  border-bottom: 2px solid var(--t-ink) !important;
+}
+.qpaperpremium.qpaperpremium.qpaperpremium.qtemplate-editorial .qcoverbody > small {
+  color: var(--t-accent) !important;
+  letter-spacing: 0.24em !important;
+  font-family: Arial, Helvetica, sans-serif !important;
+}
+.qpaperpremium.qpaperpremium.qpaperpremium.qtemplate-editorial .qcoverbody h1 {
+  font-size: 50px !important;
+  font-weight: 400 !important;
+  font-style: italic !important;
+  letter-spacing: -0.01em !important;
+}
+.qpaperpremium.qpaperpremium.qpaperpremium.qtemplate-editorial .qcoverbody::after {
+  content: "" !important;
+  display: block !important;
+  width: 100% !important;
+  height: 0 !important;
+  margin-top: 7mm !important;
+  border-top: 1px solid var(--t-accent) !important;
+}
+.qpaperpremium.qpaperpremium.qpaperpremium.qtemplate-editorial .qcovermeta {
+  background-color: transparent !important;
+  border: 0 !important;
+  border-top: 1px solid var(--t-ink) !important;
+  border-bottom: 1px solid var(--t-ink) !important;
+  border-radius: 0 !important;
+}
+.qpaperpremium.qpaperpremium.qpaperpremium.qtemplate-editorial :is(.qsectiontitle small, .qpdfhead small, .qcovermeta small, .qparty-card small, .qpdfcards small, .qtermgrid small, .qsubsystembadge) {
+  font-family: Arial, Helvetica, sans-serif !important;
+}
+.qpaperpremium.qpaperpremium.qpaperpremium.qtemplate-editorial > section :is(.qsectiontitle h2, .qintrohero h2) {
+  font-weight: 400 !important;
+  font-style: italic !important;
+}
+.qpaperpremium.qpaperpremium.qpaperpremium.qtemplate-editorial .qintrohero h2 span {
+  color: var(--t-accent) !important;
+}
+.qpaperpremium.qpaperpremium.qpaperpremium.qtemplate-editorial .qpdfhead {
+  border-bottom: 2px solid var(--t-ink) !important;
+}
+/* Room headings become a typographic heading with a rule, not a dark bar. */
+.qpaperpremium.qpaperpremium.qpaperpremium.qtemplate-editorial > section .qroombanner {
+  background-color: transparent !important;
+  border: 0 !important;
+  border-bottom: 1.5px solid var(--t-accent) !important;
+  border-radius: 0 !important;
+  padding-left: 0 !important;
+  padding-right: 0 !important;
+}
+.qpaperpremium.qpaperpremium.qpaperpremium.qtemplate-editorial > section .qroombanner b {
+  font-family: var(--t-head-font) !important;
+  font-style: italic !important;
+  font-weight: 400 !important;
+  font-size: 15px !important;
+  color: var(--t-strong) !important;
+}
+.qpaperpremium.qpaperpremium.qpaperpremium.qtemplate-editorial > section .qroombanner > span {
+  color: var(--t-accent) !important;
+  font-family: Arial, Helvetica, sans-serif !important;
+}
+.qpaperpremium.qpaperpremium.qpaperpremium.qtemplate-editorial .qroombanner .qroomcap-tag,
+.qpaperpremium.qpaperpremium.qpaperpremium.qtemplate-editorial .qroombanner .qroomcap-tag * {
+  border-color: var(--t-line) !important;
+  color: var(--t-muted) !important;
+  font-family: Arial, Helvetica, sans-serif !important;
+}
+.qpaperpremium.qpaperpremium.qpaperpremium.qtemplate-editorial .qboqtable {
+  border-left: 0 !important;
+  border-right: 0 !important;
+}
+.qpaperpremium.qpaperpremium.qpaperpremium.qtemplate-editorial .qboqtable thead th {
+  font-family: Arial, Helvetica, sans-serif !important;
+  border-bottom: 1px solid var(--t-ink) !important;
+}
+.qpaperpremium.qpaperpremium.qpaperpremium.qtemplate-editorial .qboqtable td.td-details small,
+.qpaperpremium.qpaperpremium.qpaperpremium.qtemplate-editorial .qboqtable :is(.item-pill-badge, .qitemsku) {
+  font-family: Arial, Helvetica, sans-serif !important;
+}
+.qpaperpremium.qpaperpremium.qpaperpremium.qtemplate-editorial .qboqtable .qboqimgwrap {
+  border: 0 !important;
+}
+
+/* ==========================================================================
+   Compact Ledger: small photos and tight rows, so each page holds about
+   twice as many items. Row heights are measured, so pagination follows.
+   ========================================================================== */
+.qpaperpremium.qpaperpremium.qpaperpremium.qtemplate-ledger > section.qcover {
+  border-top: 9mm solid var(--t-band) !important;
+}
+.qpaperpremium.qpaperpremium.qpaperpremium.qtemplate-ledger .qcoverbody h1 {
+  font-size: 34px !important;
+  font-weight: 800 !important;
+  letter-spacing: -0.02em !important;
+}
+.qpaperpremium.qpaperpremium.qpaperpremium.qtemplate-ledger .qcoverbody > small {
+  color: var(--t-accent) !important;
+  letter-spacing: 0.12em !important;
+}
+.qpaperpremium.qpaperpremium.qpaperpremium.qtemplate-ledger .qcovermeta {
+  border-radius: 0 !important;
+}
+.qpaperpremium.qpaperpremium.qpaperpremium.qtemplate-ledger .qcovermeta > span {
+  border-left: 2px solid var(--t-accent) !important;
+  padding-left: 3mm !important;
+}
+.qpaperpremium.qpaperpremium.qpaperpremium.qtemplate-ledger > section :is(.qsectiontitle h2, .qintrohero h2) {
+  font-weight: 800 !important;
+  letter-spacing: -0.01em !important;
+}
+.qpaperpremium.qpaperpremium.qpaperpremium.qtemplate-ledger .qpdfhead {
+  border-bottom: 2px solid var(--t-band) !important;
+}
+.qpaperpremium.qpaperpremium.qpaperpremium.qtemplate-ledger > section .qroombanner {
+  border-left-width: 4px !important;
+  border-radius: 0 !important;
+  padding-top: 3px !important;
+  padding-bottom: 3px !important;
+}
+.qpaperpremium.qpaperpremium.qpaperpremium.qtemplate-ledger > section .qroombanner b {
+  font-size: 10.5px !important;
+}
+.qpaperpremium.qpaperpremium.qpaperpremium.qtemplate-ledger .qroomcap-tag {
+  font-size: 7.5px !important;
+  padding: 0 5px !important;
+}
+.qpaperpremium.qpaperpremium.qpaperpremium.qtemplate-ledger .qboqtable thead th {
+  padding-top: 4px !important;
+  padding-bottom: 4px !important;
+  font-size: 7px !important;
+}
+.qpaperpremium.qpaperpremium.qpaperpremium.qtemplate-ledger .qboqtable td {
+  padding-top: 2px !important;
+  padding-bottom: 2px !important;
+  font-size: 8.5px !important;
+}
+.qpaperpremium.qpaperpremium.qpaperpremium.qtemplate-ledger .qboqtable :is(col.col-img, th.th-img, td.td-img) {
+  width: 46px !important;
+  min-width: 46px !important;
+  max-width: 46px !important;
+  padding: 2px !important;
+}
+.qpaperpremium.qpaperpremium.qpaperpremium.qtemplate-ledger .qboqtable .qboqimgwrap {
+  width: 40px !important;
+  height: 28px !important;
+  padding: 1px !important;
+}
+.qpaperpremium.qpaperpremium.qpaperpremium.qtemplate-ledger .qboqtable .qboqimgwrap img {
+  max-width: 38px !important;
+  max-height: 26px !important;
+}
+.qpaperpremium.qpaperpremium.qpaperpremium.qtemplate-ledger .qboqtable td.td-details b {
+  font-size: 9px !important;
+  line-height: 1.25 !important;
+  display: inline !important;
+}
+.qpaperpremium.qpaperpremium.qpaperpremium.qtemplate-ledger .qboqtable td.td-details small {
+  display: none !important;
+}
+.qpaperpremium.qpaperpremium.qpaperpremium.qtemplate-ledger .qboqtable .qitem-pills {
+  margin-top: 2px !important;
+  gap: 2px 3px !important;
+}
+.qpaperpremium.qpaperpremium.qpaperpremium.qtemplate-ledger .qboqtable :is(.item-pill-badge, .qitemsku) {
+  height: 11px !important;
+  padding: 0 3px !important;
+  font-size: 6.5px !important;
+  letter-spacing: 0.03em !important;
+}
+.qpaperpremium.qpaperpremium.qpaperpremium.qtemplate-ledger .qboqtable .item-pill-badge.feature {
+  display: none !important;
+}
+
+/* Closing banner headline (legacy rule targets it with high specificity) */
+.qpaperpremium.qpaperpremium.qpaperpremium:is(.qtemplate-noir, .qtemplate-editorial, .qtemplate-ledger) > section.qpaperclosing .qclosingbanner h2 {
+  color: var(--t-band-ink) !important;
+  font-family: var(--t-head-font) !important;
+}
+
+/* ---------- Settings > Document templates: preview cards ----------------- */
+.templatecards .noir .templatemock {
+  background: #101114;
+  border-color: #2c2e33;
+  border-top: 7px solid #c9a96a;
+}
+.templatecards .noir .templatemock i { background: #2c2e33; }
+.templatecards .editorial .templatemock {
+  background: #fbf7ef;
+  border: 1px solid #e1d6c3;
+  border-top: 2px solid #2d2720;
+}
+.templatecards .editorial .templatemock i { background: #e9dfcf; }
+.templatecards .editorial .templatemock i:first-child { background: #b0532c; width: 40%; }
+.templatecards .ledger .templatemock {
+  background: repeating-linear-gradient(#fff 0 7px, #f1f4f7 7px 14px);
+  border-top: 7px solid #24303c;
+}
+
+.qpaperpremium.qpaperpremium.qpaperpremium:is(.qtemplate-noir, .qtemplate-editorial, .qtemplate-ledger) .qboqtable td.td-qty .qtyunit {
+  color: var(--t-muted) !important;
+}
+.qpaperpremium.qpaperpremium.qpaperpremium.qtemplate-ledger .qboqtable td.td-qty .qtyunit {
+  display: inline !important;
+  margin-left: 2px !important;
+}
