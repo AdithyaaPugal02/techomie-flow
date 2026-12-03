@@ -269,7 +269,7 @@ export default function AcademyModule({ role, user, initialFilter = {}, onNaviga
                 onClick={() => setActiveTab("assignments")}
               >
                 <span>📋</span> All Assignments
-                {stats?.kpis?.awaitingReview > 0 && (
+                {(stats?.kpis?.awaitingReview ?? 0) > 0 && stats && (
                   <span className="acad-tab-badge alert">{stats.kpis.awaitingReview} review</span>
                 )}
               </button>
@@ -286,7 +286,7 @@ export default function AcademyModule({ role, user, initialFilter = {}, onNaviga
                 onClick={() => setActiveTab("challenges")}
               >
                 <span>⚡</span> Challenges & Issues Hub
-                {stats?.kpis?.openChallenges > 0 && (
+                {(stats?.kpis?.openChallenges ?? 0) > 0 && stats && (
                   <span className="acad-tab-badge alert">{stats.kpis.openChallenges} open</span>
                 )}
               </button>
@@ -305,7 +305,7 @@ export default function AcademyModule({ role, user, initialFilter = {}, onNaviga
                 onClick={() => setActiveTab("my-tasks")}
               >
                 <span>📋</span> My Tasks ({assignments.length})
-                {stats?.kpis?.overdue > 0 && (
+                {(stats?.kpis?.overdue ?? 0) > 0 && stats && (
                   <span className="acad-tab-badge alert">{stats.kpis.overdue} overdue</span>
                 )}
               </button>
@@ -315,7 +315,7 @@ export default function AcademyModule({ role, user, initialFilter = {}, onNaviga
                 onClick={() => setActiveTab("challenges")}
               >
                 <span>⚡</span> Technical Challenges
-                {stats?.kpis?.openChallenges > 0 && (
+                {(stats?.kpis?.openChallenges ?? 0) > 0 && stats && (
                   <span className="acad-tab-badge">{stats.kpis.openChallenges}</span>
                 )}
               </button>

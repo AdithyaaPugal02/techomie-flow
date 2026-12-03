@@ -4,14 +4,22 @@ import path from "node:path";
 import { initLocalDb } from "./local-db";
 
 type Args = unknown[];
-type Row = Record<string, unknown>;
+type Row = Record<string, any>;
 
 const supabaseUrl = process.env.SUPABASE_URL || process.env.NEXT_PUBLIC_SUPABASE_URL || "";
 const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.SUPABASE_SECRET_KEY || "";
 const supabase = supabaseUrl && serviceKey ? createClient(supabaseUrl, serviceKey, { auth: { persistSession: false } }) : null;
 
+// In production, a missing Supabase config must be an error. Silently falling
+// back to a local SQLite file would make a misconfigured deployment look
+// healthy while it writes business data to a throwaway database.
+const allowLocalFallback = process.env.NODE_ENV !== "production" || process.env.ALLOW_LOCAL_DB === "1";
+const missingSupabaseMessage =
+  "Supabase is not configured: set SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY (or ALLOW_LOCAL_DB=1 to use a local SQLite database on purpose).";
+
 let localDbInstance: ReturnType<typeof initLocalDb> | null = null;
 function getLocalDb() {
+  if (!allowLocalFallback) throw new Error(missingSupabaseMessage);
   if (!localDbInstance) {
     const dbPath = process.env.LOCAL_DB_PATH || path.join(process.cwd(), ".local-db.sqlite");
     localDbInstance = initLocalDb(dbPath);
@@ -120,19 +128,28 @@ export async function queryRows(source: string, args: Args = []) {
 
 const bucket = process.env.SUPABASE_STORAGE_BUCKET || "techomie-files";
 const storage = supabase?.storage.from(bucket) ?? null;
+// Local file storage lives outside public/ so files are only ever served
+// through the authenticated /api/uploads route, never as static assets.
 const localStorageDir = path.join(process.cwd(), ".local-storage");
+// Legacy location from older versions; read-only fallback for existing files.
 const localUploadsDir = path.resolve(process.cwd(), "public/uploads");
 
 class Files {
-  async put(key: string, body: ReadableStream | Blob | ArrayBuffer | Buffer, options?: { httpMetadata?: { contentType?: string } }) {
+  async put(key: string, body: ReadableStream | Blob | ArrayBuffer | Buffer, options?: { httpMetadata?: { contentType?: string; contentDisposition?: string }; customMetadata?: Record<string, string> }) {
     if (storage) {
       try {
         const payload = body instanceof ReadableStream ? await new Response(body).arrayBuffer() : body;
         const { error } = await storage.upload(key, payload as ArrayBuffer, { contentType: options?.httpMetadata?.contentType, upsert: true });
-        if (!error) return { key };
-      } catch {}
+        if (error) throw error;
+        return { key };
+      } catch (error) {
+        if (!allowLocalFallback) throw error;
+        console.warn("Supabase upload failed; saving file locally instead", error);
+      }
+    } else if (!allowLocalFallback) {
+      throw new Error(missingSupabaseMessage);
     }
-    const targetPath = path.join(localUploadsDir, key);
+    const targetPath = path.join(localStorageDir, key);
     fs.mkdirSync(path.dirname(targetPath), { recursive: true });
     let buffer: Buffer;
     if (Buffer.isBuffer(body)) {
@@ -152,13 +169,6 @@ class Files {
       fs.writeFileSync(`${targetPath}.meta.json`, JSON.stringify(options.httpMetadata));
     }
 
-    // Also mirror to .local-storage for backwards compatibility
-    try {
-      const legacyTarget = path.join(localStorageDir, key);
-      fs.mkdirSync(path.dirname(legacyTarget), { recursive: true });
-      fs.writeFileSync(legacyTarget, buffer);
-    } catch {}
-
     return { key };
   }
 
@@ -169,11 +179,6 @@ class Files {
         if (!error && data) {
           const arrayBuffer = await data.arrayBuffer();
           const buffer = Buffer.from(arrayBuffer);
-          try {
-            const cachedTarget = path.join(localUploadsDir, key);
-            fs.mkdirSync(path.dirname(cachedTarget), { recursive: true });
-            fs.writeFileSync(cachedTarget, buffer);
-          } catch {}
           return {
             body: buffer,
             httpMetadata: { contentType: data.type || "application/octet-stream" },
@@ -187,10 +192,11 @@ class Files {
         }
       } catch {}
     }
+    if (!allowLocalFallback) return null;
 
-    let targetPath = path.join(localUploadsDir, key);
+    let targetPath = path.join(localStorageDir, key);
     if (!fs.existsSync(targetPath)) {
-      targetPath = path.join(localStorageDir, key);
+      targetPath = path.join(localUploadsDir, key);
     }
     if (!fs.existsSync(targetPath)) {
       targetPath = path.join(process.cwd(), "public", key);
@@ -246,6 +252,9 @@ class Files {
     const legacyTarget = path.join(localStorageDir, key);
     if (fs.existsSync(legacyTarget)) {
       try { fs.unlinkSync(legacyTarget); } catch {}
+    }
+    if (fs.existsSync(`${legacyTarget}.meta.json`)) {
+      try { fs.unlinkSync(`${legacyTarget}.meta.json`); } catch {}
     }
     if (fs.existsSync(`${legacyTarget}.meta`)) {
       try { fs.unlinkSync(`${legacyTarget}.meta`); } catch {}

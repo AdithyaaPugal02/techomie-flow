@@ -391,7 +391,7 @@ export async function POST(req: Request) {
         updated_at: now,
       });
     if (entity === "notifications") extra.created_at = now;
-    const all = { id, ...values, ...extra },
+    const all: Record<string, unknown> = { id, ...values, ...extra },
       keys = Object.keys(all);
     await env.DB.prepare(
       `INSERT INTO ${config.table} (${keys.join(",")}) VALUES (${keys.map(() => "?").join(",")})`,

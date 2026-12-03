@@ -187,7 +187,7 @@ export async function GET(req: Request) {
       if (from) { sql += " AND invoice_date>=?"; args.push(from); }
       if (to) { sql += " AND invoice_date<=?"; args.push(to); }
       sql += " ORDER BY invoice_date DESC,number DESC";
-      const rows = (await env.DB.prepare(sql).bind(...args).all<Record<string, unknown>>()).results.map((r) => ({
+      const rows = (await env.DB.prepare(sql).bind(...args).all<Record<string, any>>()).results.map((r): Record<string, any> => ({
         ...r,
         balance: Math.max(0, Number(r.grand_total) - Number(r.paid)),
       }));
@@ -240,8 +240,8 @@ export async function GET(req: Request) {
     const rows = (
       await env.DB.prepare(sql)
         .bind(...args)
-        .all<Record<string, unknown>>()
-    ).results.map((r) => ({
+        .all<Record<string, any>>()
+    ).results.map((r): Record<string, any> => ({
       ...r,
       balance: Math.max(0, Number(r.grand_total) - Number(r.paid)),
     }));
@@ -279,7 +279,7 @@ export async function GET(req: Request) {
       const hsn = (
         await env.DB.prepare(
           `SELECT CASE WHEN i.customer_gstin IS NULL OR i.customer_gstin='' THEN 'B2C' ELSE 'B2B' END supply_class,x.hsn_sac,x.uqc,SUM(x.quantity) quantity,SUM(x.taxable_value) taxable_value,x.gst_rate,SUM(x.cgst_amount) cgst,SUM(x.sgst_amount) sgst,SUM(x.igst_amount) igst FROM tax_invoice_items x JOIN tax_invoices i ON i.id=x.invoice_id WHERE i.status NOT IN ('Draft','Cancelled') GROUP BY supply_class,x.hsn_sac,x.uqc,x.gst_rate ORDER BY supply_class,x.hsn_sac`,
-        ).all<Record<string, unknown>>()
+        ).all<Record<string, any>>()
       ).results;
       const header =
           "Supply Class,HSN/SAC,UQC,Quantity,Taxable Value,GST Rate,CGST,SGST,IGST\n",
@@ -856,7 +856,6 @@ export async function PATCH(req: Request) {
           status: "Draft",
           grand_total: calc.grandTotal,
           taxable_total: calc.taxableTotal,
-          subtotal: calc.subtotal,
           discount_total: calc.discountTotal,
           cgst_total: calc.cgstTotal,
           sgst_total: calc.sgstTotal,

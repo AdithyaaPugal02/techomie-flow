@@ -12,7 +12,7 @@ import {
   DealerDiscountConfig,
 } from "../../../lib/dealer-pricing";
 
-type R = Record<string, unknown>;
+type R = Record<string, any>;
 
 const safe = (
   r: R,

@@ -71,7 +71,7 @@ const baseProducts = Array.from(
     .values(),
 );
 
-const initialRooms = [
+const initialRooms: { name: string; floor: string; items: QuoteItem[] }[] = [
   {
     name: "Living room",
     floor: "Ground floor",
@@ -318,7 +318,7 @@ export default function Home() {
   };
   const saveQuotation = async (send = false) => {
     if (!quoteDetails.customerId || !quoteDetails.siteId || !quoteDetails.projectTitle) { setQuoteSetup(true); setNotice("Select customer, site and project title first"); return; }
-    const floors = Array.from(new Set(rooms.map(r=>r.floor))).map(floor=>({name:floor,rooms:rooms.filter(r=>r.floor===floor).map(r=>({name:r.name,items:r.items.map(i=>({...i,price:i.price,gst:i.gstRate??i.gst??18}))}))}));
+    const floors = Array.from(new Set(rooms.map(r=>r.floor))).map(floor=>({name:floor,rooms:rooms.filter(r=>r.floor===floor).map(r=>({name:r.name,items:r.items.map(i=>({...i,price:i.price,gst:(i as QuoteItem).gstRate??i.gst??18}))}))}));
     try {
       let id=savedQuoteId;
       if(!id){const response=await fetch("/api/quotations",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({customerId:Number(quoteDetails.customerId),siteId:quoteDetails.siteId,title:quoteDetails.projectTitle,quoteType:quoteDetails.type,category:quoteDetails.category,pricingMode:quoteDetails.pricingMode,floors,total,details:quoteDetails})}),data=await response.json();if(!response.ok)throw new Error(data.error||"Unable to save quotation");id=data.quotation.id;setSavedQuoteId(id);setNotice(`${data.quotation.number} saved as draft`)}
@@ -745,7 +745,7 @@ export default function Home() {
             )}
             {configure && (
               <ConfigureProductModal
-                group={configure}
+                group={configure!}
                 isAdmin={auth.user?.role === "admin"}
                 onClose={() => setConfigure(null)}
                 onAdd={addConfigured}
@@ -761,7 +761,7 @@ export default function Home() {
             )}{" "}
             {editingLine && (
               <EditQuoteItemModal
-                item={editingLine.item}
+                item={editingLine!.item}
                 onClose={() => setEditingLine(null)}
                 onSave={saveItem}
               />

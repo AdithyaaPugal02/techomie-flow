@@ -20,6 +20,9 @@
     "paths": {
       "@/*": [
         "./*"
+      ],
+      "cloudflare:workers": [
+        "./lib/runtime-env.ts"
       ]
     },
     "plugins": [
@@ -38,6 +41,8 @@
   ],
   "exclude": [
     "node_modules",
-    "worker"
+    "scripts",
+    "tmp",
+    "output"
   ]
 }

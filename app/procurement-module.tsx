@@ -322,7 +322,7 @@ export default function ProcurementModule({
 
   // Supplier count badges
   const supplierCounts = useMemo(() => {
-    const counts = { all: processedItems.length, Varni: 0, Phlipton: 0, Other: 0 };
+    const counts: Record<string, number> = { all: processedItems.length, Varni: 0, Phlipton: 0, Other: 0 };
     processedItems.forEach((it) => {
       counts[it.supplier] = (counts[it.supplier] || 0) + 1;
     });

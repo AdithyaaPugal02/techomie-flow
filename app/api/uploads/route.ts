@@ -9,7 +9,6 @@ const allowed: Record<string, string> = {
   "image/x-png": "png",
   "image/webp": "webp",
   "image/gif": "gif",
-  "image/svg+xml": "svg",
   "image/avif": "avif",
   "application/pdf": "pdf",
   "video/mp4": "mp4",
@@ -28,19 +27,21 @@ export async function POST(req: Request) {
     let ext = allowed[mime];
     if (!ext) {
       const nameExt = (file.name.split(".").pop() || "").toLowerCase();
-      if (["jpg", "jpeg", "png", "webp", "gif", "svg", "avif", "pdf", "mp4", "webm"].includes(nameExt)) {
+      if (["jpg", "jpeg", "png", "webp", "gif", "avif", "pdf", "mp4", "webm"].includes(nameExt)) {
         ext = nameExt === "jpeg" ? "jpg" : nameExt;
       }
     }
     if (!ext) {
-      return Response.json({ error: "Use JPG, PNG, WebP, SVG, PDF, or MP4 file" }, { status: 400 });
+      return Response.json({ error: "Use JPG, PNG, WebP, PDF, or MP4 file" }, { status: 400 });
     }
     if (file.size > 25 * 1024 * 1024) {
       return Response.json({ error: "File must be smaller than 25 MB" }, { status: 400 });
     }
 
     const name = `${crypto.randomUUID()}.${ext}`;
-    const contentType = mime || (ext === "jpg" ? "image/jpeg" : `image/${ext}`);
+    // Derive the type from the vetted extension, never from the client, so a
+    // file cannot be stored as HTML/SVG and run scripts on our origin.
+    const contentType = ({ jpg: "image/jpeg", png: "image/png", webp: "image/webp", gif: "image/gif", avif: "image/avif", pdf: "application/pdf", mp4: "video/mp4", webm: "video/webm" } as Record<string, string>)[ext];
     await env.FILES.put(name, file.stream(), { httpMetadata: { contentType } });
     return Response.json({ url: `/api/uploads/${name}`, key: name }, { status: 201 });
   } catch (e) {

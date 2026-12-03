@@ -11,7 +11,7 @@ const chunks = <T,>(rows: T[], size = 75) => Array.from({ length: Math.ceil(rows
 const stamp = () => new Date().toISOString();
 const categoryId = (name: string) => `CAT-${name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "")}`;
 
-async function batch(rows: R[], statement: (row: R) => D1PreparedStatement) {
+async function batch(rows: R[], statement: (row: R) => ReturnType<typeof env.DB.prepare>) {
   for (const group of chunks(rows)) await env.DB.batch(group.map(statement));
 }
 

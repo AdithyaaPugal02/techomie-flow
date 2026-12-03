@@ -1,5 +1,4 @@
 import { calculateFinancials, round2, formatINR, numberToWordsINR } from "../lib/financial";
-import fs from "fs";
 
 function assert(cond: boolean, msg: string) {
   if (!cond) throw new Error("Assertion failed: " + msg);
@@ -24,14 +23,6 @@ function runTests() {
 
   // TEST 2: Attached PDF 32-Item Regression Test (QT-1156)
   console.log("Test 2: 32-item Regression Test from Draft-Invoice (2).pdf");
-  const envStr = fs.readFileSync(".env.local", "utf8");
-  const env = Object.fromEntries(
-    envStr.split("\n").filter((l) => l.includes("=")).map((l) => {
-      const [k, ...v] = l.split("=");
-      return [k.trim(), v.join("=").trim().replace(/^["']|["']$/g, "")];
-    })
-  );
-
   // Read snapshot from DB or hardcoded snapshot
   // Let's test with the 32 items
   const test32Lines = [
