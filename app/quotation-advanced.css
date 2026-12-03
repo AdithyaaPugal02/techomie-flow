@@ -4559,3 +4559,76 @@
 }
 
 
+
+/* ==========================================================================
+   BOQ table alignment fix
+   1. The photo box (115px, set above) was wider than its 72px column, so it
+      spilled over the product name. The column is now 112px and the box
+      always fits inside it.
+   2. Per-column cell rules (.qboqtable th.th-qty etc.) set dark or grey text
+      and beat the header rule on specificity, so QTY, AMOUNT and others were
+      invisible or faded on the dark header. Header cells now share one style.
+   ========================================================================== */
+.qboqtable .col-img,
+.qboqtable th.th-img,
+.qboqtable td.td-img {
+  width: 112px !important;
+  min-width: 112px !important;
+  max-width: 112px !important;
+  padding: 4px !important;
+  overflow: hidden !important;
+}
+
+.qboqtable .qboqimgwrap {
+  width: 100% !important;
+  max-width: 104px !important;
+  height: 72px !important;
+  margin: 0 auto !important;
+  box-sizing: border-box !important;
+}
+
+.qboqtable .qboqimgwrap img,
+.qboqtable td.td-img img {
+  max-width: 100% !important;
+  max-height: 100% !important;
+  width: auto !important;
+  height: auto !important;
+  object-fit: contain !important;
+}
+
+.qboqtable td.td-details {
+  padding-left: 8px !important;
+}
+
+.qboqtable thead th,
+.qboqtable thead th.th-sno,
+.qboqtable thead th.th-img,
+.qboqtable thead th.th-details,
+.qboqtable thead th.th-qty,
+.qboqtable thead th.th-unit,
+.qboqtable thead th.th-rate,
+.qboqtable thead th.th-disc,
+.qboqtable thead th.th-discamt,
+.qboqtable thead th.th-amt {
+  background: #071522 !important;
+  color: #ffffff !important;
+  opacity: 1 !important;
+  font-size: 8px !important;
+  font-weight: 700 !important;
+  letter-spacing: 0.04em !important;
+  white-space: nowrap !important;
+  overflow: hidden !important;
+  text-overflow: clip !important;
+  vertical-align: middle !important;
+}
+
+/* Header padding matches its column's cells so labels line up with values */
+.qboqtable thead th.th-qty,
+.qboqtable thead th.th-unit,
+.qboqtable thead th.th-disc { padding: 6px 2px !important; text-align: center !important; }
+.qboqtable thead th.th-rate,
+.qboqtable thead th.th-discamt,
+.qboqtable thead th.th-amt { padding: 6px 3px !important; text-align: right !important; }
+.qboqtable thead th.th-details { padding: 6px 8px !important; text-align: left !important; }
+.qboqtable thead th.th-sno,
+.qboqtable thead th.th-img { text-align: center !important; }

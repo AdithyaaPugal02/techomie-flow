@@ -7079,7 +7079,7 @@ function getDecidedSwitchSeries(snap: R): DecidedSwitchInfo | null {
                   <table className="qboqtable">
                     <colgroup>
                       <col className="col-sno" style={{ width: "32px" }} />
-                      <col className="col-img" style={{ width: "72px" }} />
+                      <col className="col-img" style={{ width: "112px" }} />
                       <col className="col-details" />
                       <col className="col-qty" style={{ width: "36px" }} />
                       <col className="col-unit" style={{ width: "36px" }} />
@@ -7091,7 +7091,7 @@ function getDecidedSwitchSeries(snap: R): DecidedSwitchInfo | null {
                     <thead>
                       <tr>
                         <th className="th-sno" style={{ width: "32px", textAlign: "center" }}>#</th>
-                        <th className="th-img" style={{ width: "72px", textAlign: "center" }}>PHOTO</th>
+                        <th className="th-img" style={{ width: "112px", textAlign: "center" }}>PHOTO</th>
                         <th className="th-details" style={{ textAlign: "left" }}>PRODUCT / MODULE &amp; SPECIFICATIONS</th>
                         <th className="th-qty" style={{ width: "36px", textAlign: "center" }}>QTY</th>
                         <th className="th-unit" style={{ width: "36px", textAlign: "center" }}>UNIT</th>
