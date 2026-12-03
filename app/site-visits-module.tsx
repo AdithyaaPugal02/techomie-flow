@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
+import SwitchIconMarker from "./switch-icon-marker";
 
 type R = Record<string, any>;
 
@@ -1114,6 +1115,7 @@ function VisitDrawer({
           "🚪 Gate & Perimeter",
           "🏠 Room Walkthrough",
           "📋 Survey BOQ & Quote Handoff",
+          "🎛 Switch Icon Marking",
           "Overview",
           "Checklist & Readiness",
           "Photos & Evidence",
@@ -2044,6 +2046,17 @@ function VisitDrawer({
         )}
 
         {/* TAB 4: OVERVIEW */}
+        {tab === "🎛 Switch Icon Marking" && (
+          <SwitchIconMarker
+            visit={value}
+            survey={survey}
+            onChange={(m) => change("iconMarking", m)}
+            onSave={() => patch("save")}
+            busy={busy}
+            notice={notice}
+          />
+        )}
+
         {tab === "Overview" && (
           <div className="svgrid">
             <Card title="Customer & Site">

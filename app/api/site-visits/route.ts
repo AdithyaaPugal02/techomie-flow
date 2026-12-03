@@ -16,6 +16,48 @@ export async function GET(req: Request) {
     const u = await requireUser(["admin", "crm", "sales", "technician"]);
     const x = new URL(req.url);
     const id = x.searchParams.get("id");
+    if (id && x.searchParams.get("quoteSwitches")) {
+      // Switch panels from quotations of this visit's customer, for icon marking.
+      const lead = await env.DB.prepare(
+        "SELECT l.customer_id FROM site_visits v JOIN leads l ON l.id = v.lead_id WHERE v.id = ?"
+      )
+        .bind(id)
+        .first<R>();
+      if (!lead) return Response.json({ error: "Site visit unavailable" }, { status: 404 });
+      if (!lead.customer_id) return Response.json({ quotations: [] });
+      const rows = (
+        await env.DB.prepare(
+          "SELECT id, number, revision, title, status, snapshot, updated_at FROM quotations WHERE customer_id = ? AND archived = 0 ORDER BY COALESCE(updated_at, created_at) DESC LIMIT 10"
+        )
+          .bind(lead.customer_id)
+          .all<R>()
+      ).results;
+      const isSwitch = (it: R) =>
+        /smart switch/i.test(String(it.category || "")) ||
+        /\b(touch|switch|scene controller|knob|door ?bell)\b/i.test(String(it.name || ""));
+      const quotations = rows.map((q) => {
+        const snap = parse(q.snapshot, {});
+        const switches: R[] = [];
+        for (const fl of snap.floors || []) {
+          for (const rm of fl.rooms || []) {
+            for (const it of rm.items || []) {
+              if (!isSwitch(it)) continue;
+              switches.push({
+                id: it.id,
+                floor: fl.name || "",
+                room: rm.name || "",
+                name: it.name || "",
+                module: it.module || it.attributes?.module || it.parsedAttributes?.module || "",
+                qty: Math.max(1, Math.round(Number(it.qty || it.quantity || 1))),
+                note: it.note || "",
+              });
+            }
+          }
+        }
+        return { id: q.id, number: q.number, revision: q.revision, title: q.title || snap.details?.title || "", status: q.status, switches };
+      });
+      return Response.json({ quotations });
+    }
     if (id) {
       const v = await env.DB.prepare(
         `SELECT v.*, l.customer_name, l.phone, l.email, l.site_name lead_site, l.address lead_address, l.city, l.requirement, l.budget, l.customer_id, l.site_id, c.name customer_master, s.name site_master, s.address site_address, s.maps_url site_maps, u.name assigned_name
