@@ -1,5 +1,6 @@
 import { env } from "cloudflare:workers";
 import { requireUser } from "../../../lib/auth";
+import { mergeClientIcons } from "../../switch-panel-layout";
 
 type R = Record<string, any>;
 const now = () => new Date().toISOString();
@@ -50,6 +51,12 @@ export async function GET(req: Request) {
                 module: it.module || it.attributes?.module || it.parsedAttributes?.module || "",
                 qty: Math.max(1, Math.round(Number(it.qty || it.quantity || 1))),
                 note: it.note || "",
+                series: it.series || "",
+                technology: it.technology || "",
+                material: it.material || "",
+                edgeColor: it.edgeColor || "",
+                panelColor: it.panelColor || "",
+                sku: it.sku || "",
               });
             }
           }
@@ -767,6 +774,13 @@ export async function POST(req: Request) {
   }
 }
 
+// Keep icon choices the customer made through the shared link while this copy was open.
+const mergeSurvey = (incoming: R | undefined, current: R) => {
+  if (!incoming) return current;
+  if (!incoming.iconMarking) return current.iconMarking ? { ...incoming, iconMarking: current.iconMarking } : incoming;
+  return { ...incoming, iconMarking: mergeClientIcons(incoming.iconMarking, current.iconMarking) };
+};
+
 export async function PATCH(req: Request) {
   try {
     const u = await requireUser(["admin", "crm", "sales", "technician"]);
@@ -813,7 +827,7 @@ export async function PATCH(req: Request) {
         p.expectedQuoteDate || null,
         p.nextAction || null,
         p.nextFollowupAt || null,
-        JSON.stringify(p.survey || parse(v.survey, {})),
+        JSON.stringify(mergeSurvey(p.survey, parse(v.survey, {}))),
         status,
         t,
         t,
