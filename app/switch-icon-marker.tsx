@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 /* eslint-disable @next/next/no-img-element -- tiny static icon PNGs, also reused in the print window */
 import {
   SWITCH_ICON_CATEGORIES,
@@ -362,7 +362,7 @@ function panelHtml(b: MarkedBoard, origin: string) {
     return `<div class="k">${icon ? `<img src="${origin}${switchIconSrc(icon)}"><span>#${icon}</span>` : `<em>${esc(s.label)}</em>`}</div>`;
   };
   const cols = [L.fanCols ? `${L.fanCols}fr` : "", `${L.keyCols}fr`, L.socketCols ? `${L.socketCols}fr` : ""].filter(Boolean).join(" ");
-  return `<div class="plate" style="width:${(L.plateW * 0.9).toFixed(0)}mm;max-width:100%;aspect-ratio:${L.plateW}/${L.plateH};grid-template-columns:${cols}">
+  return `<div class="plate" style="width:${(L.plateW * 0.6).toFixed(0)}mm;max-width:100%;aspect-ratio:${L.plateW}/${L.plateH};grid-template-columns:${cols}">
     ${L.fanCols ? `<div class="fans">${L.fanSlots.map((s) => `<div class="fb">${cell(s)}<b>••••</b></div>`).join("")}</div>` : ""}
     <div class="keys" style="grid-template-columns:repeat(${L.cols},1fr);grid-template-rows:repeat(${L.rows},1fr)">${L.grid.flat().map(cell).join("")}</div>
     ${L.socketCols ? `<div class="socks">${Array.from({ length: b.sockets }, () => `<div class="sock">◦ ◦ ◦</div>`).join("")}</div>` : ""}
@@ -471,6 +471,7 @@ export default function SwitchIconMarker({
   const [quotes, setQuotes] = useState<R[] | null>(null);
   const [loadingQuotes, setLoadingQuotes] = useState(false);
   const [dirty, setDirty] = useState(false);
+  const stageRef = useRef<HTMLDivElement>(null);
 
   const active = boards.find((b) => b.id === activeId) || boards[0] || null;
 
@@ -608,6 +609,14 @@ export default function SwitchIconMarker({
     const idx = slots.findIndex((s) => s.id === slotObj.id);
     const nextEmpty = [...slots.slice(idx + 1), ...slots.slice(0, idx)].find((s) => !icons[s.id]);
     setSlot(nextEmpty ? nextEmpty.id : null);
+  };
+  const pickSlot = (id: string) => {
+    const next = slot === id ? null : id;
+    setSlot(next);
+    // On phones the icon list opens as a bottom sheet: keep the panel visible above it.
+    if (next && window.matchMedia("(max-width: 960px)").matches) {
+      requestAnimationFrame(() => stageRef.current?.scrollIntoView({ block: "end", behavior: "smooth" }));
+    }
   };
   const clearSlot = () => {
     if (!active || !slotObj) return;
@@ -791,8 +800,8 @@ export default function SwitchIconMarker({
               </div>
               {active.product && <p className="sim-product">{active.product}</p>}
 
-              <div className="sim-stage">
-                <Panel board={active} selected={slot} onPick={(id) => setSlot(slot === id ? null : id)} />
+              <div className="sim-stage" ref={stageRef}>
+                <Panel board={active} selected={slot} onPick={pickSlot} />
                 <p className="sim-hint">
                   {slotObj ? `Pick an icon for ${slotObj.label}.` : "Tap a key on the panel, then pick its icon."} Two-way sits top-right, HV
                   bottom-right, fan centre-left by the speed dots.
@@ -850,7 +859,7 @@ export default function SwitchIconMarker({
               <p className="sim-muted">Tap a key on the panel to open the icon list.</p>
               <div className="sim-legend">
                 {slots.map((s) => (
-                  <button key={s.id} type="button" onClick={() => setSlot(s.id)}>
+                  <button key={s.id} type="button" onClick={() => pickSlot(s.id)}>
                     <span>{s.label}</span>
                     {active?.icons[s.id] ? (
                       <>

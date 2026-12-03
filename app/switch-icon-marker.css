@@ -267,7 +267,7 @@
 .sim-plate {
   width: 100%;
   max-width: 560px;
-  max-height: 46vh;
+  max-height: 42vh;
   display: grid;
   gap: 6%;
   gap: clamp(6px, 2.5%, 14px);
@@ -535,6 +535,8 @@
 }
 .sim-icon-grid {
   display: grid;
+  grid-auto-rows: max-content;
+  align-content: start;
   grid-template-columns: repeat(auto-fill, minmax(56px, 1fr));
   gap: 6px;
   overflow-y: auto;
@@ -543,6 +545,8 @@
   padding: 2px;
 }
 .sim-icon {
+  height: auto !important;
+  min-height: 62px;
   border: 1px solid #e2e8f0;
   background: #ffffff;
   border-radius: 10px;
@@ -609,6 +613,12 @@
 }
 
 @media (max-width: 960px) {
+  /* On phones let the whole visit drawer scroll on this tab, so the header and
+     tabs move out of the way and the panel stays visible above the icon sheet. */
+  .svdrawer:has(.sim-wrap) > .svbody {
+    flex: none;
+    overflow: visible;
+  }
   .sim-layout {
     grid-template-columns: minmax(0, 1fr);
   }
@@ -645,8 +655,8 @@
     bottom: 0;
     top: auto;
     z-index: 90;
-    max-height: 46vh;
-    height: 46vh;
+    max-height: 42vh;
+    height: 42vh;
     border-radius: 16px 16px 0 0;
     box-shadow: 0 -12px 32px rgba(15, 23, 42, 0.25);
     padding-bottom: calc(12px + env(safe-area-inset-bottom));
@@ -655,7 +665,21 @@
     display: inline-block;
   }
   .sim-wrap.picking {
-    padding-bottom: 46vh;
+    padding-bottom: 42vh;
+  }
+  .sim-stage {
+    scroll-margin-bottom: calc(42vh + 8px);
+  }
+  .sim-wrap.picking .sim-hint {
+    display: none;
+  }
+  .sim-wrap.picking .sim-plate {
+    max-height: 32vh;
+  }
+  .sim-toolbar-actions .sim-btn {
+    min-height: 34px;
+    padding: 6px 10px;
+    font-size: 12.5px;
   }
 }
 @media (max-width: 560px) {
