@@ -317,6 +317,24 @@ defaults.branding = {
       description: "Bright, compact and procurement-friendly",
       active: true,
     },
+    {
+      id: "noir",
+      name: "Noir Gold",
+      description: "Every page in deep charcoal with gold detailing and serif headings",
+      active: true,
+    },
+    {
+      id: "editorial",
+      name: "Ivory Editorial",
+      description: "Warm ivory paper, serif typography and fine terracotta rules",
+      active: true,
+    },
+    {
+      id: "ledger",
+      name: "Compact Ledger",
+      description: "Dense striped tables with small photos, so long quotes need fewer pages",
+      active: true,
+    },
   ],
   invoiceTemplates: [
     {
@@ -374,6 +392,15 @@ export async function GET(req: Request) {
       values[row.key] = saved && typeof saved === "object" && !Array.isArray(saved)
         ? { ...defaults[row.key], ...saved }
         : saved;
+    }
+    // Companies that saved their template list before new built-in designs
+    // were added would never see them. Append any built-in that is missing.
+    for (const kind of ["quoteTemplates", "invoiceTemplates"]) {
+      const saved = values.branding?.[kind], builtIn = defaults.branding?.[kind];
+      if (Array.isArray(saved) && Array.isArray(builtIn)) {
+        const ids = new Set(saved.map((t: R) => t?.id));
+        values.branding = { ...values.branding, [kind]: [...saved, ...builtIn.filter((t: R) => !ids.has(t.id))] };
+      }
     }
 
     const perms = parse(profile?.permissions, {});

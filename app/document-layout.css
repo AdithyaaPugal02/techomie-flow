@@ -179,3 +179,21 @@
   margin-top: 5px !important;
   overflow-wrap: anywhere !important;
 }
+
+/* ---------- Quotation: BOQ quantity + unit ------------------------------- */
+/* The unit column was folded into the quantity cell, so the item table reads
+   Item, Qty, Price, Disc %, Disc ₹, Total (before GST). */
+.qboqtable .col-qty,
+.qboqtable th.th-qty,
+.qboqtable td.td-qty {
+  width: 44px !important;
+  min-width: 44px !important;
+  max-width: 44px !important;
+}
+.qboqtable td.td-qty .qtyunit {
+  display: block !important;
+  margin-top: 1px !important;
+  font-size: 7.5px !important;
+  font-weight: 500 !important;
+  color: #64748b !important;
+}

@@ -1407,6 +1407,9 @@ function QuoteWorkspace({
     [salesId, setSalesId] = useState(""),
     [creating, setCreating] = useState(false),
     [branding, setBranding] = useState<R>({}),
+    // A sent or accepted quote is locked, but the PDF design can still be
+    // switched for viewing and downloading. This choice is not saved.
+    [viewDesign, setViewDesign] = useState(""),
     [pdfGenerating, setPdfGenerating] = useState(false),
     [showCompanyModal, setShowCompanyModal] = useState(false),
     [localCustomers, setLocalCustomers] = useState<R[]>([]),
@@ -1950,17 +1953,20 @@ function QuoteWorkspace({
           <label className="documenttemplateselect">
             <span>PDF design</span>
             <select
-              disabled={locked}
+              title={locked ? "Changes the design for viewing and downloading only. The locked quotation is not changed." : undefined}
               value={
+                (locked && viewDesign) ||
                 snap.details?.templateId ||
                 branding.defaultQuoteTemplate ||
                 "luxury"
               }
               onChange={(e) =>
-                change({
-                  ...snap,
-                  details: { ...snap.details, templateId: e.target.value },
-                })
+                locked
+                  ? setViewDesign(e.target.value)
+                  : change({
+                      ...snap,
+                      details: { ...snap.details, templateId: e.target.value },
+                    })
               }
             >
               {(
@@ -1968,6 +1974,9 @@ function QuoteWorkspace({
                   { id: "luxury", name: "Luxury Smart Home" },
                   { id: "technical", name: "Technical Blueprint" },
                   { id: "minimal", name: "Clean Minimal" },
+                  { id: "noir", name: "Noir Gold" },
+                  { id: "editorial", name: "Ivory Editorial" },
+                  { id: "ledger", name: "Compact Ledger" },
                 ]
               )
                 .filter((x: R) => x.active !== false)
@@ -2340,7 +2349,11 @@ function QuoteWorkspace({
             </div>
             <QuotePaperPremium
               quote={quote}
-              snap={snap}
+              snap={
+                locked && viewDesign
+                  ? { ...snap, details: { ...snap.details, templateId: viewDesign } }
+                  : snap
+              }
               totals={totals}
               branding={branding}
             />
@@ -6620,8 +6633,10 @@ function getDecidedSwitchSeries(snap: R): DecidedSwitchInfo | null {
                                 {item.sku && <span className="qitemsku"><span className="qpilltext">{item.sku}</span></span>}
                               </div>
                             </td>
-                            <td className="td-qty">{wholeQty(item.qty)}</td>
-                            <td className="td-unit">{item.unit || "Nos"}</td>
+                            <td className="td-qty">
+                              {wholeQty(item.qty)}
+                              <span className="qtyunit">{item.unit || "Nos"}</span>
+                            </td>
                             <td className="td-rate">{money(itemPrice)}</td>
                             <td className="td-disc">
                               {discPercent > 0 ? `${discPercent}%` : "—"}
@@ -6629,7 +6644,7 @@ function getDecidedSwitchSeries(snap: R): DecidedSwitchInfo | null {
                             <td className="td-discamt">
                               {discAmt > 0 ? money(discAmt) : "—"}
                             </td>
-                            <td className="td-amt">{money(line(item).total)}</td>
+                            <td className="td-amt">{money(line(item).taxable)}</td>
                           </tr>
                         );
   };
@@ -6831,8 +6846,7 @@ function estimateBoqRowMm(item: R): number {
                   <col className="col-sno" style={{ width: "32px" }} />
                   <col className="col-img" style={{ width: "112px" }} />
                   <col className="col-details" />
-                  <col className="col-qty" style={{ width: "36px" }} />
-                  <col className="col-unit" style={{ width: "36px" }} />
+                  <col className="col-qty" style={{ width: "44px" }} />
                   <col className="col-rate" style={{ width: "66px" }} />
                   <col className="col-disc" style={{ width: "38px" }} />
                   <col className="col-discamt" style={{ width: "58px" }} />
@@ -7202,8 +7216,7 @@ function estimateBoqRowMm(item: R): number {
                       <col className="col-sno" style={{ width: "32px" }} />
                       <col className="col-img" style={{ width: "112px" }} />
                       <col className="col-details" />
-                      <col className="col-qty" style={{ width: "36px" }} />
-                      <col className="col-unit" style={{ width: "36px" }} />
+                      <col className="col-qty" style={{ width: "44px" }} />
                       <col className="col-rate" style={{ width: "66px" }} />
                       <col className="col-disc" style={{ width: "38px" }} />
                       <col className="col-discamt" style={{ width: "58px" }} />
@@ -7213,13 +7226,12 @@ function estimateBoqRowMm(item: R): number {
                       <tr>
                         <th className="th-sno" style={{ width: "32px", textAlign: "center" }}>#</th>
                         <th className="th-img" style={{ width: "112px", textAlign: "center" }}>PHOTO</th>
-                        <th className="th-details" style={{ textAlign: "left" }}>PRODUCT / MODULE &amp; SPECIFICATIONS</th>
-                        <th className="th-qty" style={{ width: "36px", textAlign: "center" }}>QTY</th>
-                        <th className="th-unit" style={{ width: "36px", textAlign: "center" }}>UNIT</th>
-                        <th className="th-rate" style={{ width: "66px", textAlign: "right" }}>RATE</th>
+                        <th className="th-details" style={{ textAlign: "left" }}>ITEM NAME &amp; SPECIFICATIONS</th>
+                        <th className="th-qty" style={{ width: "44px", textAlign: "center" }}>QTY</th>
+                        <th className="th-rate" style={{ width: "66px", textAlign: "right" }}>PRICE</th>
                         <th className="th-disc" style={{ width: "38px", textAlign: "center" }}>DISC %</th>
                         <th className="th-discamt" style={{ width: "58px", textAlign: "right" }}>DISC ₹</th>
-                        <th className="th-amt" style={{ width: "76px", textAlign: "right" }}>AMOUNT</th>
+                        <th className="th-amt" style={{ width: "76px", textAlign: "right" }}>TOTAL</th>
                       </tr>
                     </thead>
                     <tbody>
@@ -7729,9 +7741,7 @@ function QuotePaperMinimal({ quote, snap, totals, branding = {} }: R) {
         <colgroup>
           <col style={{ width: "32px" }} />
           <col style={{ width: "auto" }} />
-          <col style={{ width: "55px" }} />
-          <col style={{ width: "36px" }} />
-          <col style={{ width: "36px" }} />
+          <col style={{ width: "48px" }} />
           <col style={{ width: "68px" }} />
           <col style={{ width: "40px" }} />
           <col style={{ width: "58px" }} />
@@ -7740,14 +7750,12 @@ function QuotePaperMinimal({ quote, snap, totals, branding = {} }: R) {
         <thead>
           <tr>
             <th style={{ width: "32px", textAlign: "center" }}>#</th>
-            <th style={{ textAlign: "left" }}>ITEM &amp; SPECIFICATIONS</th>
-            <th style={{ width: "55px", textAlign: "center" }}>BRAND</th>
-            <th style={{ width: "36px", textAlign: "center" }}>QTY</th>
-            <th style={{ width: "36px", textAlign: "center" }}>UNIT</th>
-            <th style={{ width: "68px", textAlign: "right" }}>RATE</th>
+            <th style={{ textAlign: "left" }}>ITEM NAME &amp; SPECIFICATIONS</th>
+            <th style={{ width: "48px", textAlign: "center" }}>QTY</th>
+            <th style={{ width: "68px", textAlign: "right" }}>PRICE</th>
             <th style={{ width: "40px", textAlign: "center" }}>DISC %</th>
             <th style={{ width: "58px", textAlign: "right" }}>DISC ₹</th>
-            <th style={{ width: "75px", textAlign: "right" }}>AMOUNT</th>
+            <th style={{ width: "75px", textAlign: "right" }}>TOTAL</th>
           </tr>
         </thead>
         <tbody>
@@ -7765,20 +7773,16 @@ function QuotePaperMinimal({ quote, snap, totals, branding = {} }: R) {
                     {[item.floorName, item.roomName, item.sku, item.variantSummary].filter(Boolean).join(" · ")}
                   </small>
                 </td>
-                <td style={{ textAlign: "center" }}>
-                  <span className="item-pill-badge noviq-badge" style={{ fontSize: "7.5px", padding: "1px 4px" }}>
-                    NOVIQ
-                  </span>
+                <td style={{ textAlign: "center", fontWeight: 600 }}>
+                  {wholeQty(item.qty)} <span style={{ color: "#64748b", fontWeight: 400, fontSize: "8px" }}>{item.unit || "Nos"}</span>
                 </td>
-                <td style={{ textAlign: "center", fontWeight: 600 }}>{wholeQty(item.qty)}</td>
-                <td style={{ textAlign: "center", color: "#64748b" }}>{item.unit || "Nos"}</td>
                 <td style={{ textAlign: "right", fontVariantNumeric: "tabular-nums" }}>{money(itemPrice)}</td>
                 <td style={{ textAlign: "center", color: "#64748b" }}>{discPercent > 0 ? `${discPercent}%` : "—"}</td>
                 <td style={{ textAlign: "right", color: "#64748b", fontVariantNumeric: "tabular-nums" }}>
                   {discAmt > 0 ? money(discAmt) : "—"}
                 </td>
                 <td style={{ textAlign: "right", fontWeight: 700, color: "#0f172a", fontVariantNumeric: "tabular-nums" }}>
-                  {money(line(item).total)}
+                  {money(line(item).taxable)}
                 </td>
               </tr>
             );
