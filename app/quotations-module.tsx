@@ -1743,25 +1743,6 @@ function QuoteWorkspace({
                 sec.style.margin = "0";
                 sec.style.position = "relative";
               });
-              const pills = clonedDoc.querySelectorAll(".item-pill-badge, .qitemsku");
-              pills.forEach((p) => {
-                const el = p as HTMLElement;
-                el.style.display = "inline-flex";
-                el.style.alignItems = "center";
-                el.style.justifyContent = "center";
-                el.style.height = "14px";
-                el.style.padding = "0 5px";
-                el.style.lineHeight = "1";
-                el.style.boxSizing = "border-box";
-              });
-              const texts = clonedDoc.querySelectorAll(".qpilltext");
-              texts.forEach((t) => {
-                const el = t as HTMLElement;
-                el.style.display = "inline-block";
-                el.style.position = "relative";
-                el.style.top = "-2.5px";
-                el.style.lineHeight = "1";
-              });
               const switchHeadTexts = clonedDoc.querySelectorAll(".qdecidedswitchhead small, .qdecidedswitchhead b, .qdecidedswitchhead span");
               switchHeadTexts.forEach((el) => {
                 const h = el as HTMLElement;
@@ -6592,10 +6573,9 @@ function getDecidedSwitchSeries(snap: R): DecidedSwitchInfo | null {
                           (item.description.trim() === item.name.trim() ||
                             item.name.toLowerCase().includes(item.description.trim().toLowerCase()) ||
                             item.description.toLowerCase().includes(item.name.trim().toLowerCase()));
-                        const itemQty = Number(item.qty || 1);
                         const itemPrice = Number(item.price || 0);
                         const discPercent = Number(item.discount || 0);
-                        const discAmt = discPercent > 0 ? Math.round(itemPrice * itemQty * (discPercent / 100)) : 0;
+                        const discPrice = itemPrice * (1 - discPercent / 100);
                         return (
                           <tr key={index} className="qboqrow" data-mkey={measureKey}>
                             <td className="td-sno">{sno}</td>
@@ -6641,9 +6621,7 @@ function getDecidedSwitchSeries(snap: R): DecidedSwitchInfo | null {
                             <td className="td-disc">
                               {discPercent > 0 ? `${discPercent}%` : "—"}
                             </td>
-                            <td className="td-discamt">
-                              {discAmt > 0 ? money(discAmt) : "—"}
-                            </td>
+                            <td className="td-discamt">{money(discPrice)}</td>
                             <td className="td-amt">{money(line(item).taxable)}</td>
                           </tr>
                         );
@@ -7230,8 +7208,8 @@ function estimateBoqRowMm(item: R): number {
                         <th className="th-qty" style={{ width: "44px", textAlign: "center" }}>QTY</th>
                         <th className="th-rate" style={{ width: "66px", textAlign: "right" }}>PRICE</th>
                         <th className="th-disc" style={{ width: "38px", textAlign: "center" }}>DISC %</th>
-                        <th className="th-discamt" style={{ width: "58px", textAlign: "right" }}>DISC ₹</th>
-                        <th className="th-amt" style={{ width: "76px", textAlign: "right" }}>TOTAL</th>
+                        <th className="th-discamt" style={{ width: "58px", textAlign: "right" }}>DISC. PRICE</th>
+                        <th className="th-amt" style={{ width: "76px", textAlign: "right" }}>TOTAL<br />EXCL. GST</th>
                       </tr>
                     </thead>
                     <tbody>
@@ -7263,7 +7241,7 @@ function estimateBoqRowMm(item: R): number {
         </div>
 
         <div className="qfinance-grid-layout">
-          {/* LEFT COLUMN: AREA SCOPE + PAYMENT MILESTONES + COMMERCIAL TERMS */}
+          {/* LEFT COLUMN: AREA SCOPE + PAYMENT MILESTONES + COMMERCIAL TERMS + TIMELINE */}
           <div className="qfinance-col">
             <div className="qfloortablebox">
               <table className="qfloortable">
@@ -7351,9 +7329,19 @@ function estimateBoqRowMm(item: R): number {
                   "1. Quotation validity is 30 calendar days from issue. 2. Payment follows the agreed milestone schedule. 3. GST 18% is billed in compliance with Indian tax laws. 4. Standard delivery lead time is 2 to 3 weeks upon confirmed advance."}
               </p>
             </div>
+            {/* PROJECT TIMELINE */}
+            <div className="qprojecttimelinebox">
+              <span className="qtimelineicon">⏱️</span>
+              <div>
+                <b>Project Timeline</b>
+                <p>
+                  Estimated Duration: <b>3–5 working days</b> (subject to site electrical readiness).
+                </p>
+              </div>
+            </div>
           </div>
 
-          {/* RIGHT COLUMN: PROJECT SUMMARY TABLE + INSTALLATION SCOPE + TIMELINE */}
+          {/* RIGHT COLUMN: PROJECT SUMMARY TABLE + INSTALLATION SCOPE */}
           <div className="qfinance-col">
             <div className="qprojectsummarytablebox">
               <table className="qprojectsummarytable">
@@ -7437,16 +7425,6 @@ function estimateBoqRowMm(item: R): number {
               </div>
             </div>
 
-            {/* PROJECT TIMELINE */}
-            <div className="qprojecttimelinebox">
-              <span className="qtimelineicon">⏱️</span>
-              <div>
-                <b>Project Timeline</b>
-                <p>
-                  Estimated Duration: <b>3–5 working days</b> (subject to site electrical readiness).
-                </p>
-              </div>
-            </div>
           </div>
         </div>
 
@@ -7653,36 +7631,28 @@ function QuotePaperMinimal({ quote, snap, totals, branding = {} }: R) {
       ),
     );
 
+  // Rows per page, sized from the rendered A4 page (a row is about 8-11mm):
+  // the first page also holds the party cards, and the summary block needs
+  // room for about 8 rows. Earlier limits (8 rows, 4 with the summary) left
+  // half of every page empty.
+  const FIRST_PAGE_ROWS = 13,
+    PAGE_ROWS = 20,
+    SUMMARY_ROWS = 8;
   const pages: { items: R[]; showSummary: boolean; startSno: number }[] = [];
-  if (items.length <= 6) {
-    pages.push({ items, showSummary: true, startSno: 1 });
-  } else {
-    let curIdx = 0;
-    while (curIdx < items.length) {
-      const remaining = items.length - curIdx;
-      if (remaining <= 4) {
-        pages.push({
-          items: items.slice(curIdx),
-          showSummary: true,
-          startSno: curIdx + 1,
-        });
-        curIdx = items.length;
-      } else {
-        const take = Math.min(8, remaining);
-        pages.push({
-          items: items.slice(curIdx, curIdx + take),
-          showSummary: false,
-          startSno: curIdx + 1,
-        });
-        curIdx += take;
-        if (curIdx >= items.length) {
-          pages.push({
-            items: [],
-            showSummary: true,
-            startSno: items.length + 1,
-          });
-        }
-      }
+  let curIdx = 0;
+  while (curIdx < items.length || !pages.length) {
+    const capacity = pages.length ? PAGE_ROWS : FIRST_PAGE_ROWS;
+    const remaining = items.length - curIdx;
+    if (remaining <= capacity - SUMMARY_ROWS) {
+      pages.push({ items: items.slice(curIdx), showSummary: true, startSno: curIdx + 1 });
+      curIdx = items.length;
+      break;
+    }
+    const take = Math.min(capacity, remaining);
+    pages.push({ items: items.slice(curIdx, curIdx + take), showSummary: false, startSno: curIdx + 1 });
+    curIdx += take;
+    if (curIdx >= items.length) {
+      pages.push({ items: [], showSummary: true, startSno: items.length + 1 });
     }
   }
 
@@ -7754,16 +7724,15 @@ function QuotePaperMinimal({ quote, snap, totals, branding = {} }: R) {
             <th style={{ width: "48px", textAlign: "center" }}>QTY</th>
             <th style={{ width: "68px", textAlign: "right" }}>PRICE</th>
             <th style={{ width: "40px", textAlign: "center" }}>DISC %</th>
-            <th style={{ width: "58px", textAlign: "right" }}>DISC ₹</th>
-            <th style={{ width: "75px", textAlign: "right" }}>TOTAL</th>
+            <th style={{ width: "58px", textAlign: "right" }}>DISC. PRICE</th>
+            <th style={{ width: "75px", textAlign: "right" }}>TOTAL<br />EXCL. GST</th>
           </tr>
         </thead>
         <tbody>
           {rows.map((item: R, index: number) => {
-            const itemQty = Number(item.qty || 1);
             const itemPrice = Number(item.price || 0);
             const discPercent = Number(item.discount || 0);
-            const discAmt = discPercent > 0 ? Math.round(itemPrice * itemQty * (discPercent / 100)) : 0;
+            const discPrice = itemPrice * (1 - discPercent / 100);
             return (
               <tr key={`${item.id || item.variantId || item.sku}-${index}`}>
                 <td style={{ textAlign: "center", color: "#64748b" }}>{startSno + index}</td>
@@ -7778,8 +7747,8 @@ function QuotePaperMinimal({ quote, snap, totals, branding = {} }: R) {
                 </td>
                 <td style={{ textAlign: "right", fontVariantNumeric: "tabular-nums" }}>{money(itemPrice)}</td>
                 <td style={{ textAlign: "center", color: "#64748b" }}>{discPercent > 0 ? `${discPercent}%` : "—"}</td>
-                <td style={{ textAlign: "right", color: "#64748b", fontVariantNumeric: "tabular-nums" }}>
-                  {discAmt > 0 ? money(discAmt) : "—"}
+                <td style={{ textAlign: "right", color: "#334155", fontVariantNumeric: "tabular-nums" }}>
+                  {money(discPrice)}
                 </td>
                 <td style={{ textAlign: "right", fontWeight: 700, color: "#0f172a", fontVariantNumeric: "tabular-nums" }}>
                   {money(line(item).taxable)}

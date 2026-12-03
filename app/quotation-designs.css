@@ -267,6 +267,11 @@
 .qpaperpremium.qpaperpremium.qpaperpremium:is(.qtemplate-noir, .qtemplate-editorial, .qtemplate-ledger) > section .qgrandtotalrow td:last-child strong {
   color: var(--t-accent) !important;
 }
+/* html2canvas paints a table row's background lighter than the browser does,
+   so the cells carry the band colour themselves. */
+.qpaperpremium.qpaperpremium.qpaperpremium:is(.qtemplate-noir, .qtemplate-editorial, .qtemplate-ledger) > section .qgrandtotalrow > td {
+  background: var(--t-band) !important;
+}
 
 /* ---------- Cover page ---------------------------------------------------- */
 .qpaperpremium.qpaperpremium.qpaperpremium:is(.qtemplate-noir, .qtemplate-editorial, .qtemplate-ledger) > section.qcover {
