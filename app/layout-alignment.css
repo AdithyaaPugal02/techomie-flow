@@ -1,0 +1,192 @@
+/*
+ * Site-wide alignment fixes.
+ *
+ * Loaded from app/layout.tsx after globals.css and document-layout.css.
+ * Every rule sits inside @media screen, so quotation and invoice print/PDF
+ * layouts (document-layout.css, .qpaper, .taxinvoicepaper) are untouched.
+ */
+
+@media screen {
+  /* ---------------------------------------------------------------------
+   * 1. Page frame
+   * ------------------------------------------------------------------- */
+
+  /* .workspace is a flex item of .shell. Without min-width:0 it grew to the
+     width of its widest descendant (wide tables, rows of buttons), so whole
+     pages became wider than the window on Overview, Items, Projects,
+     Expenses, Quotations and Site Visits. */
+  .workspace { min-width: 0; }
+
+  /* .workspace is also a flex column, and most pages use margin:auto to
+     centre themselves. An auto margin turns off stretching, so pages
+     shrink-wrapped to their content: Service, Payments and Tasks rendered as
+     a narrow centred column, and Dealer Management grew to 1095px on a
+     phone. Make every page fill the column (max-width still caps it). */
+  .workspace > :not(header) { width: 100%; min-width: 0; max-width: 100%; }
+  /* margin:auto in a flex column also centres vertically, which left an
+     ~80px gap above short pages such as Quotations. */
+  .workspace > :not(header) { margin-top: 0; margin-bottom: 0; }
+  .workspace > .modulepage { max-width: 1300px; }
+
+  /* Header: the breadcrumb and the "All changes saved" note wrapped onto
+     two lines at laptop widths. */
+  .workspace > header .crumb,
+  .workspace > header .crumb button,
+  .workspace > header .save { white-space: nowrap; flex-shrink: 0; }
+  .workspace > header .globalsearch { min-width: 0; flex: 1 1 auto; }
+
+  /* Row action buttons ("Open", "🗑 Delete", "Update") wrapped their icon
+     above the label in narrow action columns. */
+  .workspace [class*="row"] button,
+  .workspace [class*="actions"] button { white-space: nowrap; }
+
+  /* Page heroes: action buttons overlapped the description (Tax Invoices)
+     or were pushed against the edge. Let them wrap under the title. */
+  .modulehero { gap: 16px; flex-wrap: wrap; }
+  .heroactions { flex-wrap: wrap; }
+
+  /* Attendance had no side padding, so its cards touched the sidebar. */
+  .workspace > .att-container { padding: 24px 28px 40px; }
+
+  /* ---------------------------------------------------------------------
+   * 2. Global style leaks
+   * ------------------------------------------------------------------- */
+
+  /* globals.css styles every [class*="status"] as a status pill. That also
+     matched layout cells whose class merely contains "status": the Items
+     status column became a rounded pill that spilled into the next column,
+     and the expense autosave note became a badge. Undo it for those. */
+  .itemsrow .col-status {
+    border-radius: 0 !important;
+    padding: 0 !important;
+    width: auto !important;
+    display: flex !important;
+    flex-direction: column;
+    align-items: flex-start;
+    font-size: inherit !important;
+    background: transparent !important;
+  }
+  .autosavestatus {
+    border-radius: 0 !important;
+    padding: 0 !important;
+    width: auto !important;
+    background: transparent !important;
+  }
+
+  /* .leadactions is the sticky footer of the lead drawer. The same class is
+     used for the Open/Delete cell of each lead row, which inherited the
+     footer's padding, grey background and top border. */
+  .leadrow .leadactions {
+    position: static;
+    padding: 0;
+    background: transparent;
+    border-top: 0;
+    justify-content: flex-start;
+  }
+  .leadrow.admin { grid-template-columns: 1.35fr 1.35fr 1fr 0.9fr 1.15fr 160px; }
+
+  /* globals.css gives every .workspace h2/h3 the dark text colour, with a
+     selector that outranks the module styles. On dark panels that made two
+     headings invisible: the Knowledge Base search title and Attendance's
+     "GPS Location Capture". */
+  .workspace .kb-hero h2 { color: #ffffff; font-size: 24px !important; }
+  .workspace .att-loc-header h3 { color: #ffffff; }
+
+  /* ---------------------------------------------------------------------
+   * 3. Per-page layout
+   * ------------------------------------------------------------------- */
+
+  /* Overview / Reports: breakpoints were based on the window, but the
+     sidebar takes ~250px, so the search box ran off the right edge and KPI
+     labels wrapped into 2-3 lines. */
+  .controltop { gap: 16px; flex-wrap: wrap; }
+  .controlfilters { flex-wrap: wrap; }
+  .controlfilters .globalsearch { flex: 1 1 240px; min-width: 0; margin-left: 0; }
+  .kpicategories { grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); }
+
+  /* Projects filter bar only wrapped on phones; at tablet width the last
+     dropdown ran past the window. Same for other filter/tool bars. */
+  .projecttools, .customertools, .qlisttools, .itemsfilters { flex-wrap: wrap; }
+  .projecttools select, .customertools select { min-width: 0; }
+
+  /* Expenses: eight filters squeezed into one row cut off "All categories"
+     and "All employees". */
+  .expensefilters { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); }
+  .expensefilters > :first-child { grid-column: span 2; }
+
+  /* Site Visits: the empty-table message sat flush against the left edge. */
+  .svempty { padding: 36px 16px; text-align: center; color: #667085; }
+
+  /* Settings: "Save changes" floated in the middle of the header, and the
+     secondary button had no border so it read as plain text. */
+  .settingspage > header { gap: 10px; flex-wrap: wrap; }
+  .settingspage > header > div:first-child { margin-right: auto; min-width: 0; }
+  .settingspage > header > button:not(.primary) {
+    border: 1px solid #d0d5dd;
+    background: #ffffff;
+    border-radius: 9px;
+    padding: 9px 14px;
+    font-weight: 600;
+    color: #16181d;
+    cursor: pointer;
+  }
+
+
+  /* Academy KPI cards: the icon pushed into long labels. */
+  .acad-kpi-head { gap: 10px; align-items: flex-start; }
+  .acad-kpi-head small { min-width: 0; }
+  .acad-kpi-icon { flex-shrink: 0; }
+}
+
+/* Knowledge Base tabs were cut off at the right edge on desktop. Phones keep
+   the swipeable row. */
+@media screen and (min-width: 761px) {
+  .kb-nav-tabs { flex-wrap: wrap; }
+}
+
+/* -----------------------------------------------------------------------
+ * 4. Phones
+ * --------------------------------------------------------------------- */
+@media screen and (max-width: 760px) {
+  /* One 16px gutter on every page (it varied between 0, 4, 8, 12 and 24px). */
+  .workspace > :not(header):not(.kb-container):not(.acad-container) {
+    padding-left: 16px !important;
+    padding-right: 16px !important;
+  }
+  .kb-container > *, .acad-container > * { padding-left: 16px; padding-right: 16px; }
+
+  /* Page descriptions were capped at 220px and wrapped after 3-4 words. */
+  .modulehero p { max-width: none; }
+
+  /* Stat cards were stacked one per row, a full screen of single numbers
+     before any content. Two per row matches the Leads page. */
+  .statgrid, .svstats, .projectstats, .customerstats {
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+  }
+  .acad-kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+
+  /* Overview filters stack in a column, where the search box's 240px
+     flex-basis became its height: a large empty box. */
+  .controlfilters .globalsearch { flex: 0 0 auto; height: 40px; width: 100%; }
+
+  /* Expenses filters: two per row, search full width. */
+  .expensefilters > :first-child { grid-column: 1 / -1; }
+
+  .workspace > .att-container { padding-top: 12px; }
+}
+
+@media screen and (min-width: 761px) {
+  /* (Desktop part of the page-hero fix above.) On phones the hero is a
+     column, where this flex-basis would turn into an empty 320px gap. */
+  .modulehero > div:first-child { flex: 1 1 320px; min-width: 0; }
+  .heroactions { justify-content: flex-end; }
+
+  /* Items (admin): the 70px status column could not fit "Active" plus the
+     date, so the date broke over two lines under the dealer prices. */
+  .itemsrow.admin {
+    grid-template-columns: 50px 1.35fr 0.95fr 75px 1.05fr 1.15fr 1.25fr 92px 165px;
+    min-width: 1340px;
+  }
+  /* Attendance: "Refresh GPS" broke onto two lines. */
+  .att-loc-header button { white-space: nowrap; flex-shrink: 0; }
+}

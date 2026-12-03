@@ -3,6 +3,7 @@ import { Inter } from "next/font/google";
 import "./globals.css";
 import "./document-layout.css";
 import "./quotation-designs.css";
+import "./layout-alignment.css";
 import PwaProvider from "./pwa-provider";
 
 const inter = Inter({
