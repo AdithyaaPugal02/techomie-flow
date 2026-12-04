@@ -700,3 +700,175 @@
     display: none;
   }
 }
+
+/* client link panel (staff) */
+.sim-btn.sharing {
+  border-color: #16a34a;
+  color: #15803d;
+}
+a.sim-btn {
+  display: inline-flex;
+  align-items: center;
+  text-decoration: none;
+}
+.sim-share {
+  border: 1px solid #bbf7d0;
+  background: #f0fdf4;
+  border-radius: 12px;
+  padding: 12px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  font-size: 13px;
+}
+.sim-share-row {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+.sim-share-row input {
+  flex: 1 1 260px;
+  min-width: 0;
+  min-height: 38px;
+  font-family: ui-monospace, Menlo, monospace;
+  font-size: 12px;
+}
+.sim-fields.variant {
+  grid-template-columns: 1.3fr 1fr 1fr 1fr;
+}
+@media (max-width: 560px) {
+  .sim-fields.variant {
+    grid-template-columns: 1fr 1fr;
+  }
+  .sim-fields.variant label:nth-child(2) {
+    grid-column: auto;
+    order: 0;
+  }
+}
+
+/* customer page (/mark/<token>) */
+.simc-page {
+  min-height: 100vh;
+  background: #f1f5f9;
+  padding: 20px 16px 32px;
+  color: #0f172a;
+}
+.simc-head {
+  max-width: 1200px;
+  margin: 0 auto 16px;
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-end;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.simc-head small {
+  color: #0284c7;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  font-size: 11px;
+}
+.simc-head h1 {
+  margin: 4px 0;
+  font-size: 22px;
+  letter-spacing: -0.02em;
+}
+.simc-head p {
+  margin: 0;
+  color: #475569;
+  font-size: 14px;
+}
+.simc-status {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  color: #475569;
+}
+.simc-status b {
+  color: #0f172a;
+  font-size: 16px;
+}
+.simc-save {
+  border: 1px solid #cbd5e1;
+  background: #ffffff;
+  border-radius: 999px;
+  padding: 6px 12px;
+  font-size: 12px;
+  font-weight: 600;
+  color: #475569;
+  cursor: pointer;
+}
+.simc-save.saved {
+  border-color: #86efac;
+  color: #15803d;
+}
+.simc-save.failed {
+  border-color: #fca5a5;
+  color: #b91c1c;
+}
+.simc-msg {
+  max-width: 1200px;
+  margin: 40px auto;
+  text-align: center;
+  color: #475569;
+}
+.simc-msg.error {
+  color: #b91c1c;
+}
+.sim-wrap.simc {
+  max-width: 1200px;
+  margin: 0 auto;
+}
+.simc-title {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.simc-title small {
+  font-size: 11px;
+  font-weight: 700;
+  color: #64748b;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
+.simc-title b {
+  font-size: 17px;
+}
+.simc-title span {
+  font-size: 12.5px;
+  color: #475569;
+}
+.simc-nav {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+}
+@media (max-width: 960px) {
+  .simc-head h1 {
+    font-size: 19px;
+  }
+  .simc-status {
+    width: 100%;
+    justify-content: space-between;
+  }
+}
+
+/* inputs outside the visit drawer (customer page) */
+.sim-wrap .sim-search,
+.sim-share-row input {
+  border: 1px solid #cbd5e1;
+  border-radius: 8px;
+  padding: 8px 12px;
+  font-size: 14px;
+  color: #0f172a;
+  background: #ffffff;
+  outline: none;
+}
+.sim-wrap .sim-search:focus,
+.sim-share-row input:focus {
+  border-color: #0284c7;
+  box-shadow: 0 0 0 3px rgba(2, 132, 199, 0.12);
+}

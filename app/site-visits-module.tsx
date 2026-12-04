@@ -821,12 +821,12 @@ function VisitDrawer({
 
   const change = (k: string, v: any) => set({ ...value, survey: { ...survey, [k]: v } });
 
-  const patch = async (action = "save") => {
+  const patch = async (action = "save", override?: R) => {
     setBusy(true);
     const r = await fetch("/api/site-visits", {
       method: "PATCH",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({ ...value, action }),
+      body: JSON.stringify({ ...(override || value), action }),
     });
     const d = await r.json();
     setBusy(false);
@@ -2051,7 +2051,7 @@ function VisitDrawer({
             visit={value}
             survey={survey}
             onChange={(m) => change("iconMarking", m)}
-            onSave={() => patch("save")}
+            onSave={(m) => patch("save", m ? { ...value, survey: { ...survey, iconMarking: m } } : undefined)}
             busy={busy}
             notice={notice}
           />

@@ -2,350 +2,24 @@
 
 import { useMemo, useRef, useState } from "react";
 /* eslint-disable @next/next/no-img-element -- tiny static icon PNGs, also reused in the print window */
+import { switchIconCategory, switchIconSrc } from "./switch-icon-catalog";
 import {
-  SWITCH_ICON_CATEGORIES,
-  SWITCH_ICONS,
-  switchIconCategory,
-  switchIconSrc,
-} from "./switch-icon-catalog";
+  MODULE_SIZES,
+  boardFromProduct,
+  layoutBoard,
+  normaliseFinish,
+  normaliseModule,
+  normaliseProtocol,
+  shortName,
+  variantLabel,
+  type IconMarking,
+  type MarkedBoard,
+  type Slot,
+} from "./switch-panel-layout";
+import { IconPalette, Panel } from "./switch-panel-ui";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- survey / quotation JSON is untyped
 type R = Record<string, any>;
-
-/* ------------------------------------------------------------------ */
-/* Data model (saved in site_visits.survey.iconMarking)               */
-/* ------------------------------------------------------------------ */
-
-export type MarkedBoard = {
-  id: string;
-  source: "survey" | "quote" | "manual";
-  sourceRef?: string;
-  floor?: string;
-  room: string;
-  name: string;
-  product?: string;
-  moduleSize: string;
-  lights: number; // ordinary touch keys (also scene / curtain / bell keys)
-  twoWay: number; // fixed: top-right
-  fans: number; // fixed: centre-left, next to the 4 speed dots
-  hv: number; // fixed: bottom-right
-  sockets: number; // not markable, drawn on the right
-  keyRows?: number; // override of the automatic key grid rows
-  icons: Record<string, number>; // slot id -> icon number
-  notes?: string;
-};
-
-export type IconMarking = { boards: MarkedBoard[]; updatedAt?: string };
-
-export const MODULE_SIZES = ["2M", "3M", "4M", "6M", "8M Horizontal", "8M Square", "12M", "16M", "18M"];
-
-/** Module rows x modules per row for each plate size. */
-export function plateGeometry(moduleSize: string) {
-  const s = String(moduleSize || "").toUpperCase();
-  const n = parseInt(s, 10) || 8;
-  if (/SQ/.test(s) && n === 8) return { rows: 2, cols: 4 };
-  if (n <= 6) return { rows: 1, cols: Math.max(2, n) };
-  if (n === 8) return { rows: 1, cols: 8 };
-  if (n === 12) return { rows: 2, cols: 6 };
-  if (n === 16) return { rows: 2, cols: 8 };
-  if (n === 18) return { rows: 3, cols: 6 };
-  return { rows: Math.ceil(n / 6), cols: Math.min(n, 6) };
-}
-
-/** Normalise "8", "8 SQ.", "6/8M", "4M" etc. to one of MODULE_SIZES. */
-export function normaliseModule(raw: string) {
-  const s = String(raw || "").toUpperCase();
-  const n = parseInt(s, 10);
-  if (!n) return "8M Horizontal";
-  if (/SQ/.test(s) && n === 8) return "8M Square";
-  if (n === 8) return "8M Horizontal";
-  const m = `${n}M`;
-  return MODULE_SIZES.includes(m) ? m : "8M Horizontal";
-}
-
-type Slot = { id: string; kind: "light" | "twoWay" | "hv" | "fan"; label: string; r?: number; c?: number };
-
-/**
- * Lays out the keys of a board.
- * Fixed positions (Noviq panels): two-way switch top-right, HV switch bottom-right,
- * fan switch centre-left next to the 4 speed dots. Ordinary keys fill the rest
- * left-to-right, top-to-bottom.
- */
-export function layoutBoard(b: MarkedBoard) {
-  const geo = plateGeometry(b.moduleSize);
-  const lights = Math.max(0, b.lights | 0);
-  const twoWay = Math.max(0, b.twoWay | 0);
-  const hv = Math.max(0, b.hv | 0);
-  const fans = Math.max(0, b.fans | 0);
-  const gridKeys = lights + twoWay + hv;
-
-  // Plate split in module widths: fan strip | keys | sockets
-  const socketCols = b.sockets > 0 ? 2 * Math.ceil(b.sockets / geo.rows) : 0;
-  const fanCols = fans > 0 ? Math.max(1, Math.ceil(fans / (2 * geo.rows))) : 0;
-  const keyCols = Math.max(1, geo.cols - socketCols - fanCols);
-
-  // Automatic key rows: the arrangement whose keys come closest to square,
-  // with a small penalty for blank cells (module = 30 mm wide, module row = 60 mm high).
-  let rows = b.keyRows || 0;
-  if (!rows) {
-    const minRows = twoWay > 0 && hv > 0 ? 2 : 1;
-    let best = Infinity;
-    for (let r = minRows; r <= Math.max(minRows, 2 * geo.rows); r++) {
-      const c = Math.max(1, Math.ceil(gridKeys / r));
-      const aspect = (keyCols * 30) / c / ((geo.rows * 60) / r);
-      const score = Math.abs(Math.log(aspect)) + 0.15 * (r * c - gridKeys);
-      if (score < best - 1e-9) {
-        best = score;
-        rows = r;
-      }
-    }
-  }
-  rows = Math.max(1, rows);
-  const cols = Math.max(1, Math.ceil(gridKeys / rows), Math.ceil(twoWay), Math.ceil(hv));
-
-  const grid: (Slot | null)[][] = Array.from({ length: rows }, () => Array(cols).fill(null));
-  // two-way keys: top row from the right
-  for (let i = 0; i < twoWay; i++) {
-    const c = cols - 1 - i;
-    if (c >= 0) grid[0][c] = { id: `T${i + 1}`, kind: "twoWay", label: twoWay > 1 ? `2-way ${i + 1}` : "2-way" };
-  }
-  // HV keys: bottom row from the right
-  for (let i = 0; i < hv; i++) {
-    const c = cols - 1 - i;
-    const r = rows - 1;
-    if (c >= 0 && !grid[r][c]) grid[r][c] = { id: `H${i + 1}`, kind: "hv", label: hv > 1 ? `HV ${i + 1}` : "HV" };
-  }
-  // ordinary keys in reading order
-  let n = 0;
-  for (let r = 0; r < rows && n < lights; r++) {
-    for (let c = 0; c < cols && n < lights; c++) {
-      if (!grid[r][c]) {
-        n++;
-        grid[r][c] = { id: `L${n}`, kind: "light", label: `L${n}` };
-      }
-    }
-  }
-  const fanSlots: Slot[] = Array.from({ length: fans }, (_, i) => ({
-    id: `F${i + 1}`,
-    kind: "fan",
-    label: fans > 1 ? `Fan ${i + 1}` : "Fan",
-  }));
-  const gridSlots = grid.flat().filter(Boolean) as Slot[];
-  return {
-    geo,
-    rows,
-    cols,
-    grid,
-    fanSlots,
-    slots: [...fanSlots, ...gridSlots],
-    socketCols,
-    fanCols,
-    keyCols,
-    // plate size in mm, approximately: 2M = 86 x 86, every extra module +30, every extra row +60
-    plateW: 26 + 30 * geo.cols,
-    plateH: 26 + 60 * geo.rows,
-  };
-}
-
-/** Parse a Noviq product name such as "Royal Edge Touch 6 Switch 1 Fan 1 Socket (6A)". */
-export function boardFromProduct(name: string, module: string) {
-  const s = String(name || "");
-  const num = (re: RegExp) => {
-    const m = s.match(re);
-    return m ? parseInt(m[1], 10) : 0;
-  };
-  let lights = num(/(\d+)\s*Switch/i);
-  const fans = num(/(\d+)\s*Fan/i) || (/\bFan\b/i.test(s) && !/\d+\s*Fan/i.test(s) ? 1 : 0);
-  const sockets = num(/(\d+)\s*Socket/i) || (/Socket|Plug/i.test(s) ? 1 : 0);
-  // "2 Switch (1-16A)" = two keys, one of them a 16A (HV) key. "Socket (16A)" is a socket, not an HV key.
-  let hv = num(/Switch\s*\((\d+)\s*-\s*16A\)/i) || num(/(\d+)\s*HV/i);
-  if (!lights) {
-    if (/Dual\s*Curtain/i.test(s)) lights = 6;
-    else if (/Curtain/i.test(s)) lights = 3;
-    else if (/(\d+)\s*S\s*Scene/i.test(s)) lights = num(/(\d+)\s*S\s*Scene/i);
-    else if (/Scene/i.test(s)) lights = 4;
-    else if (/Bell/i.test(s)) lights = 1;
-  }
-  hv = Math.min(hv, lights);
-  return {
-    moduleSize: normaliseModule(module || (s.match(/(\d+)\s*M(odule)?\b/i)?.[1] ?? "")),
-    lights: Math.max(0, lights - hv),
-    twoWay: 0,
-    fans,
-    hv,
-    sockets,
-  };
-}
-
-const uid = () => `bd-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`;
-
-/* ------------------------------------------------------------------ */
-/* Panel drawing                                                      */
-/* ------------------------------------------------------------------ */
-
-function Panel({
-  board,
-  selected,
-  onPick,
-  compact,
-}: {
-  board: MarkedBoard;
-  selected?: string | null;
-  onPick?: (slotId: string) => void;
-  compact?: boolean;
-}) {
-  const L = layoutBoard(board);
-  const key = (s: Slot) => {
-    const icon = board.icons[s.id];
-    return (
-      <button
-        key={s.id}
-        type="button"
-        className={`sim-key kind-${s.kind}${selected === s.id ? " selected" : ""}${icon ? " marked" : ""}`}
-        onClick={() => onPick?.(s.id)}
-        disabled={!onPick}
-        title={icon ? `${s.label}: icon #${icon}` : `${s.label}: tap to choose an icon`}
-      >
-        {icon ? <img src={switchIconSrc(icon)} alt={`Icon ${icon}`} draggable={false} /> : <span className="sim-key-label">{s.label}</span>}
-        {icon ? <small className="sim-key-num">#{icon}</small> : null}
-      </button>
-    );
-  };
-  return (
-    <div
-      className={`sim-plate${compact ? " compact" : ""}`}
-      style={{
-        aspectRatio: `${L.plateW} / ${L.plateH}`,
-        gridTemplateColumns: [L.fanCols ? `${L.fanCols}fr` : "", `${L.keyCols}fr`, L.socketCols ? `${L.socketCols}fr` : ""]
-          .filter(Boolean)
-          .join(" "),
-      }}
-    >
-      {L.fanCols > 0 && (
-        <div className="sim-fanstrip">
-          {L.fanSlots.map((s) => (
-            <div key={s.id} className="sim-fanblock">
-              {key(s)}
-              <span className="sim-dots" aria-hidden>
-                <i />
-                <i />
-                <i />
-                <i />
-              </span>
-            </div>
-          ))}
-        </div>
-      )}
-      <div
-        className="sim-keys"
-        style={{ gridTemplateColumns: `repeat(${L.cols}, 1fr)`, gridTemplateRows: `repeat(${L.rows}, 1fr)` }}
-      >
-        {L.grid.flatMap((row, r) =>
-          row.map((s, c) => (s ? key(s) : <span key={`e-${r}-${c}`} className="sim-key empty" />))
-        )}
-        {L.grid.flat().every((s) => !s) && <span className="sim-nokeys">No keys</span>}
-      </div>
-      {L.socketCols > 0 && (
-        <div className="sim-sockets">
-          {Array.from({ length: board.sockets }, (_, i) => (
-            <span key={i} className="sim-socket" title="Socket (not marked)">
-              <i />
-              <i />
-              <i />
-            </span>
-          ))}
-        </div>
-      )}
-    </div>
-  );
-}
-
-/* ------------------------------------------------------------------ */
-/* Icon palette                                                       */
-/* ------------------------------------------------------------------ */
-
-function IconPalette({
-  current,
-  recent,
-  onChoose,
-  onClear,
-  onClose,
-  slotLabel,
-}: {
-  current?: number;
-  recent: number[];
-  onChoose: (n: number) => void;
-  onClear: () => void;
-  onClose: () => void;
-  slotLabel: string;
-}) {
-  const [cat, setCat] = useState<string>("Lamp");
-  const [q, setQ] = useState("");
-  const list = useMemo(() => {
-    const query = q.trim();
-    if (query) {
-      const asNum = Number(query);
-      return SWITCH_ICONS.filter((i) =>
-        Number.isFinite(asNum) && asNum > 0 ? String(i.n).startsWith(query) : i.category.toLowerCase().includes(query.toLowerCase())
-      ).map((i) => i.n);
-    }
-    if (cat === "Recent") return recent;
-    const c = SWITCH_ICON_CATEGORIES.find((x) => x.name === cat);
-    return c ? SWITCH_ICONS.filter((i) => i.category === c.name).map((i) => i.n) : [];
-  }, [cat, q, recent]);
-
-  return (
-    <aside className="sim-palette" aria-label="Icon list">
-      <div className="sim-palette-head">
-        <div>
-          <small>Choose icon for</small>
-          <b>{slotLabel}</b>
-        </div>
-        <div className="sim-palette-actions">
-          {current ? (
-            <button type="button" className="sim-btn ghost" onClick={onClear}>
-              Clear
-            </button>
-          ) : null}
-          <button type="button" className="sim-btn ghost sim-palette-close" onClick={onClose} aria-label="Close icon list">
-            Done
-          </button>
-        </div>
-      </div>
-      <input
-        className="sim-search"
-        placeholder="Search icon number or category"
-        value={q}
-        inputMode="search"
-        onChange={(e) => setQ(e.target.value)}
-      />
-      {!q && (
-        <div className="sim-cats" role="tablist">
-          {(recent.length ? ["Recent"] : []).concat(SWITCH_ICON_CATEGORIES.map((c) => c.name)).map((c) => (
-            <button key={c} type="button" role="tab" aria-selected={cat === c} className={cat === c ? "active" : ""} onClick={() => setCat(c)}>
-              {c}
-            </button>
-          ))}
-        </div>
-      )}
-      <div className="sim-icon-grid">
-        {list.map((n) => (
-          <button
-            key={n}
-            type="button"
-            className={`sim-icon${current === n ? " active" : ""}`}
-            onClick={() => onChoose(n)}
-            title={`Icon #${n} · ${switchIconCategory(n)}`}
-          >
-            <img src={switchIconSrc(n)} alt="" loading="lazy" draggable={false} />
-            <small>{n}</small>
-          </button>
-        ))}
-        {list.length === 0 && <p className="sim-muted">No icons match.</p>}
-      </div>
-    </aside>
-  );
-}
 
 /* ------------------------------------------------------------------ */
 /* Export helpers                                                     */
@@ -362,59 +36,88 @@ function panelHtml(b: MarkedBoard, origin: string) {
     return `<div class="k">${icon ? `<img src="${origin}${switchIconSrc(icon)}"><span>#${icon}</span>` : `<em>${esc(s.label)}</em>`}</div>`;
   };
   const cols = [L.fanCols ? `${L.fanCols}fr` : "", `${L.keyCols}fr`, L.socketCols ? `${L.socketCols}fr` : ""].filter(Boolean).join(" ");
-  return `<div class="plate" style="width:${(L.plateW * 0.6).toFixed(0)}mm;max-width:100%;aspect-ratio:${L.plateW}/${L.plateH};grid-template-columns:${cols}">
+  return `<div class="plate" style="width:${(L.plateW * 0.55).toFixed(0)}mm;aspect-ratio:${L.plateW}/${L.plateH};grid-template-columns:${cols}">
     ${L.fanCols ? `<div class="fans">${L.fanSlots.map((s) => `<div class="fb">${cell(s)}<b>••••</b></div>`).join("")}</div>` : ""}
     <div class="keys" style="grid-template-columns:repeat(${L.cols},1fr);grid-template-rows:repeat(${L.rows},1fr)">${L.grid.flat().map(cell).join("")}</div>
     ${L.socketCols ? `<div class="socks">${Array.from({ length: b.sockets }, () => `<div class="sock">◦ ◦ ◦</div>`).join("")}</div>` : ""}
   </div>`;
 }
 
-function printSheet(boards: MarkedBoard[], meta: { customer?: string; site?: string; visitId?: string }) {
+const keySummary = (b: MarkedBoard) =>
+  [
+    b.lights ? `${b.lights} switch${b.lights > 1 ? "es" : ""}` : "",
+    b.twoWay ? `${b.twoWay} two-way` : "",
+    b.hv ? `${b.hv} HV` : "",
+    b.fans ? `${b.fans} fan${b.fans > 1 ? "s" : ""}` : "",
+    b.sockets ? `${b.sockets} socket${b.sockets > 1 ? "s" : ""}` : "",
+  ]
+    .filter(Boolean)
+    .join(" + ");
+
+/**
+ * A4 icon map for the supplier. No room names or customer details: each panel
+ * carries its variant (model, Wi-Fi / Zigbee, glass / acrylic, colour) instead.
+ */
+function printSheet(boards: MarkedBoard[], meta: { reference?: string }) {
   const origin = window.location.origin;
-  const rooms = new Map<string, MarkedBoard[]>();
+  const summary = new Map<string, number>();
   for (const b of boards) {
-    const k = [b.floor, b.room].filter(Boolean).join(" · ") || "Unassigned";
-    rooms.set(k, [...(rooms.get(k) || []), b]);
+    const k = [b.moduleSize, variantLabel(b.variant) || "Variant not set"].join(" · ");
+    summary.set(k, (summary.get(k) || 0) + 1);
   }
-  const body = Array.from(rooms.entries())
-    .map(
-      ([room, list]) => `<section><h2>${esc(room)}</h2>${list
-        .map((b) => {
-          const L = layoutBoard(b);
-          const rowsHtml = L.slots
-            .map((s) => {
-              const n = b.icons[s.id];
-              return `<tr><td>${esc(s.label)}</td><td>${n ? `<img src="${origin}${switchIconSrc(n)}">` : ""}</td><td>${n ? `#${n}` : "—"}</td><td>${esc(switchIconCategory(n))}</td></tr>`;
-            })
-            .join("");
-          return `<article><header><b>${esc(b.name)}</b><span>${esc(b.moduleSize)}${b.product ? ` · ${esc(b.product)}` : ""}</span></header>
-            <div class="row">${panelHtml(b, origin)}<table><thead><tr><th>Key</th><th></th><th>Icon</th><th>Category</th></tr></thead><tbody>${rowsHtml}</tbody></table></div>
-            ${b.notes ? `<p class="note">${esc(b.notes)}</p>` : ""}</article>`;
+  const summaryHtml = Array.from(summary.entries())
+    .map(([k, n]) => `<tr><td>${esc(k)}</td><td>${n}</td></tr>`)
+    .join("");
+  const body = boards
+    .map((b, i) => {
+      const L = layoutBoard(b);
+      const v = b.variant || {};
+      const rowsHtml = L.slots
+        .map((s) => {
+          const n = b.icons[s.id];
+          return `<tr><td>${esc(s.label)}</td><td>${n ? `<img src="${origin}${switchIconSrc(n)}">` : ""}</td><td>${n ? `<b>#${n}</b>` : "—"}</td></tr>`;
         })
-        .join("")}</section>`
-    )
+        .join("");
+      const spec = [
+        ["Model", v.model],
+        ["Size", b.moduleSize],
+        ["Protocol", v.protocol],
+        ["Finish", v.finish],
+        ["Colour", v.colour],
+        ["Keys", keySummary(b)],
+        ["SKU", v.sku],
+      ]
+        .filter(([, x]) => x)
+        .map(([k, x]) => `<div><span>${k}</span><b>${esc(x)}</b></div>`)
+        .join("");
+      return `<article><header><b>Panel ${i + 1}</b><span>${esc(variantLabel(v) || b.moduleSize)}</span></header>
+        <div class="row">${panelHtml(b, origin)}<div class="spec">${spec}</div><table><thead><tr><th>Key</th><th></th><th>Icon</th></tr></thead><tbody>${rowsHtml}</tbody></table></div>
+        ${b.notes ? `<p class="note">Note: ${esc(b.notes)}</p>` : ""}</article>`;
+    })
     .join("");
   const w = window.open("", "_blank");
   if (!w) return false;
-  w.document.write(`<!doctype html><html><head><meta charset="utf-8"><title>Switch icon marking ${esc(meta.visitId || "")}</title>
+  w.document.write(`<!doctype html><html><head><meta charset="utf-8"><title>Switch icon map ${esc(meta.reference || "")}</title>
   <style>
-    *{box-sizing:border-box} body{font-family:Inter,Arial,sans-serif;color:#0f172a;margin:16mm;font-size:12px}
-    h1{font-size:20px;margin:0} .meta{color:#475569;margin:4px 0 14px}
-    h2{font-size:14px;margin:18px 0 8px;padding-bottom:4px;border-bottom:2px solid #0f172a;text-transform:uppercase;letter-spacing:.05em}
-    article{border:1px solid #cbd5e1;border-radius:8px;padding:10px;margin-bottom:10px;break-inside:avoid}
-    article header{display:flex;justify-content:space-between;gap:8px;margin-bottom:8px} article header span{color:#475569}
-    .row{display:flex;gap:14px;align-items:flex-start;flex-wrap:wrap}
-    .plate{display:grid;gap:3mm;padding:3mm;border:1.5px solid #0f172a;border-radius:3mm;background:#fff}
-    .keys{display:grid;gap:2mm} .fans,.socks{display:flex;flex-direction:column;justify-content:center;gap:2mm}
-    .fb{display:flex;align-items:center;gap:1mm} .fb .k{flex:1} .fb b{writing-mode:vertical-lr;font-size:9px;letter-spacing:2px}
-    .k{border:1px dashed #94a3b8;border-radius:2mm;display:flex;flex-direction:column;align-items:center;justify-content:center;min-height:11mm;padding:1mm}
-    .k img{width:7mm;height:7mm} .k span{font-size:8px;font-weight:700} .k em{font-size:8px;color:#94a3b8;font-style:normal} .k.e{border-color:transparent}
-    .sock{border:1px solid #94a3b8;border-radius:50%;aspect-ratio:1;display:grid;place-items:center;font-size:10px;color:#64748b}
-    table{border-collapse:collapse;min-width:220px} th,td{border:1px solid #e2e8f0;padding:3px 6px;text-align:left} td img{width:18px;height:18px;display:block}
-    .note{color:#475569;margin:6px 0 0} @page{size:A4;margin:10mm} @media print{body{margin:0}}
+    *{box-sizing:border-box} body{font-family:Inter,Arial,sans-serif;color:#0f172a;margin:0;padding:12mm;font-size:11px;max-width:210mm}
+    h1{font-size:18px;margin:0} .meta{color:#475569;margin:3px 0 10px}
+    .sum{border-collapse:collapse;margin-bottom:10px;min-width:60%} .sum th,.sum td{border:1px solid #cbd5e1;padding:3px 8px;text-align:left}
+    article{border:1px solid #cbd5e1;border-radius:6px;padding:8px;margin-bottom:8px;break-inside:avoid;page-break-inside:avoid}
+    article header{display:flex;justify-content:space-between;gap:8px;margin-bottom:6px;font-size:12px} article header span{color:#334155;font-weight:600}
+    .row{display:flex;gap:10px;align-items:flex-start}
+    .plate{display:grid;gap:2mm;padding:2.5mm;border:1.5px solid #0f172a;border-radius:3mm;background:#fff;flex:0 0 auto;max-width:95mm}
+    .keys{display:grid;gap:1.5mm} .fans,.socks{display:flex;flex-direction:column;justify-content:center;gap:1.5mm}
+    .fb{display:flex;align-items:center;gap:1mm} .fb .k{flex:1} .fb b{writing-mode:vertical-lr;font-size:8px;letter-spacing:2px}
+    .k{border:1px dashed #94a3b8;border-radius:1.5mm;display:flex;flex-direction:column;align-items:center;justify-content:center;min-height:9mm;padding:.5mm}
+    .k img{width:6mm;height:6mm} .k span{font-size:7.5px;font-weight:700} .k em{font-size:7px;color:#94a3b8;font-style:normal} .k.e{border-color:transparent}
+    .sock{border:1px solid #94a3b8;border-radius:50%;aspect-ratio:1;display:grid;place-items:center;font-size:9px;color:#64748b}
+    .spec{display:flex;flex-direction:column;gap:2px;min-width:38mm} .spec div{display:flex;gap:6px} .spec span{color:#64748b;min-width:15mm}
+    table{border-collapse:collapse} th,td{border:1px solid #e2e8f0;padding:2px 5px;text-align:left} td img{width:14px;height:14px;display:block}
+    .note{color:#475569;margin:5px 0 0} @page{size:A4;margin:8mm} @media print{body{padding:0}}
   </style></head><body>
-  <h1>Switch icon marking</h1>
-  <div class="meta">${esc(meta.customer || "")}${meta.site ? ` · ${esc(meta.site)}` : ""}${meta.visitId ? ` · Visit ${esc(meta.visitId)}` : ""} · ${new Date().toLocaleDateString("en-IN")} · Icon numbers refer to the Noviq icon list.</div>
+  <h1>Switch icon map</h1>
+  <div class="meta">${meta.reference ? `Ref ${esc(meta.reference)} · ` : ""}${new Date().toLocaleDateString("en-IN")} · ${boards.length} panel${boards.length === 1 ? "" : "s"} · Icon numbers refer to the Noviq icon list (2024).</div>
+  <table class="sum"><thead><tr><th>Size · variant</th><th>Qty</th></tr></thead><tbody>${summaryHtml}</tbody></table>
   ${body}
   <script>window.onload=function(){setTimeout(function(){window.print()},300)}</script>
   </body></html>`);
@@ -423,13 +126,14 @@ function printSheet(boards: MarkedBoard[], meta: { customer?: string; site?: str
 }
 
 function downloadCsv(boards: MarkedBoard[], filename: string) {
-  const rows = [["Floor", "Room", "Board", "Module", "Product", "Key", "Icon number", "Icon category"]];
-  for (const b of boards) {
+  const rows = [["Panel", "Size", "Model", "Protocol", "Finish", "Colour", "SKU", "Key", "Icon number", "Icon category"]];
+  boards.forEach((b, i) => {
+    const v = b.variant || {};
     for (const s of layoutBoard(b).slots) {
       const n = b.icons[s.id];
-      rows.push([b.floor || "", b.room, b.name, b.moduleSize, b.product || "", s.label, n ? String(n) : "", switchIconCategory(n)]);
+      rows.push([`Panel ${i + 1}`, b.moduleSize, v.model || "", v.protocol || "", v.finish || "", v.colour || "", v.sku || "", s.label, n ? String(n) : "", switchIconCategory(n)]);
     }
-  }
+  });
   const csv = rows.map((r) => r.map((c) => `"${String(c).replace(/"/g, '""')}"`).join(",")).join("\n");
   const a = document.createElement("a");
   a.href = URL.createObjectURL(new Blob([csv], { type: "text/csv" }));
@@ -437,6 +141,14 @@ function downloadCsv(boards: MarkedBoard[], filename: string) {
   a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 1000);
 }
+
+const uid = () => `bd-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`;
+
+const newShareToken = (visitId: string) => {
+  const bytes = crypto.getRandomValues(new Uint8Array(24));
+  const rand = btoa(String.fromCharCode(...bytes)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+  return `${visitId}.${rand}`;
+};
 
 /* ------------------------------------------------------------------ */
 /* Main component                                                     */
@@ -453,11 +165,12 @@ export default function SwitchIconMarker({
   visit: R;
   survey: R;
   onChange: (m: IconMarking) => void;
-  onSave: () => void;
+  onSave: (m?: IconMarking) => void;
   busy?: boolean;
   notice: (m: string) => void;
 }) {
-  const boards: MarkedBoard[] = useMemo(() => survey.iconMarking?.boards || [], [survey.iconMarking]);
+  const marking: IconMarking = useMemo(() => survey.iconMarking || { boards: [] }, [survey.iconMarking]);
+  const boards: MarkedBoard[] = useMemo(() => marking.boards || [], [marking]);
   const [activeId, setActiveId] = useState<string | null>(boards[0]?.id || null);
   const [slot, setSlot] = useState<string | null>(null);
   const [recent, setRecent] = useState<number[]>(() => {
@@ -472,13 +185,17 @@ export default function SwitchIconMarker({
   const [loadingQuotes, setLoadingQuotes] = useState(false);
   const [dirty, setDirty] = useState(false);
   const stageRef = useRef<HTMLDivElement>(null);
+  const [showShare, setShowShare] = useState(false);
+  const [reloading, setReloading] = useState(false);
+  const share = marking.share || null;
+  const shareUrl = share && typeof window !== "undefined" ? `${window.location.origin}/mark/${encodeURIComponent(share.token)}` : "";
 
   const active = boards.find((b) => b.id === activeId) || boards[0] || null;
 
 
   const commit = (next: MarkedBoard[]) => {
     setDirty(true);
-    onChange({ boards: next, updatedAt: new Date().toISOString() });
+    onChange({ ...marking, boards: next, updatedAt: new Date().toISOString() });
   };
   const updateBoard = (id: string, p: Partial<MarkedBoard>) => commit(boards.map((b) => (b.id === id ? { ...b, ...p } : b)));
 
@@ -506,7 +223,8 @@ export default function SwitchIconMarker({
           floor: rm.floor || "",
           room: rm.name || "Room",
           name: sb.name || "Switchboard",
-          product: sb.finish || "",
+          product: "",
+          variant: { finish: normaliseFinish(sb.finish) },
           moduleSize: normaliseModule(sb.moduleSize || "8M"),
           lights: Number(sb.switches || 0),
           twoWay: 0,
@@ -551,6 +269,13 @@ export default function SwitchIconMarker({
           name: it.qty > 1 ? `${shortName(it.name)} #${i + 1}` : shortName(it.name),
           product: it.name,
           ...spec,
+          variant: {
+            model: it.series || "",
+            protocol: normaliseProtocol(it.technology),
+            finish: normaliseFinish(it.material),
+            colour: [it.edgeColor, it.panelColor].filter(Boolean).join(" / "),
+            sku: it.sku || "",
+          },
           icons: {},
           notes: it.note || "",
         });
@@ -651,6 +376,43 @@ export default function SwitchIconMarker({
     setDirty(false);
   };
 
+  // Client link: saved straight away so the link works as soon as it is copied.
+  const setShare = (next: IconMarking["share"]) => {
+    const m = { ...marking, share: next };
+    onChange(m);
+    onSave(m);
+    setDirty(false);
+  };
+  const createLink = () => setShare({ token: newShareToken(visit.id), createdAt: new Date().toISOString() });
+  const stopSharing = () => {
+    if (confirm("Stop sharing? The customer's link will stop working. Icons they already chose are kept.")) setShare(null);
+  };
+  const copyLink = async () => {
+    try {
+      await navigator.clipboard.writeText(shareUrl);
+      notice("Client link copied");
+    } catch {
+      notice("Copy failed: select the link and copy it");
+    }
+  };
+  // Pull the latest icons, including any the customer picked through the link.
+  const reload = async () => {
+    setReloading(true);
+    try {
+      const r = await fetch(`/api/site-visits?id=${encodeURIComponent(visit.id)}`);
+      const d = await r.json();
+      if (!r.ok) throw new Error(d.error || "Unable to reload");
+      const fresh: IconMarking = d.visit?.survey?.iconMarking || { boards: [] };
+      onChange(fresh);
+      setDirty(false);
+      notice("Loaded the latest icon choices");
+    } catch (e) {
+      notice(e instanceof Error ? e.message : "Unable to reload");
+    } finally {
+      setReloading(false);
+    }
+  };
+
   const step = (field: "lights" | "twoWay" | "fans" | "hv" | "sockets", label: string, max = 24) =>
     active && (
       <div className="sim-step">
@@ -687,16 +449,22 @@ export default function SwitchIconMarker({
           <button type="button" className="sim-btn" onClick={addManual}>
             ＋ Panel
           </button>
+          <button type="button" className={`sim-btn${share ? " sharing" : ""}`} disabled={!boards.length} onClick={() => setShowShare((x) => !x)}>
+            🔗 Client link{share ? " · on" : ""}
+          </button>
+          <button type="button" className="sim-btn" onClick={reload} disabled={reloading || dirty} title={dirty ? "Save first" : "Load the latest choices, including the customer's"}>
+            {reloading ? "Loading…" : "↻ Refresh"}
+          </button>
           <button
             type="button"
             className="sim-btn"
             disabled={!boards.length}
             onClick={() => {
-              if (!printSheet(boards, { customer: visit.customer_name, site: visit.site_master || visit.lead_site, visitId: visit.id }))
+              if (!printSheet(boards, { reference: visit.id }))
                 notice("Allow pop-ups to print the marking sheet");
             }}
           >
-            🖨 Print sheet
+            🖨 A4 icon map
           </button>
           <button type="button" className="sim-btn" disabled={!boards.length} onClick={() => downloadCsv(boards, `icon-marking-${visit.id}.csv`)}>
             ⬇ CSV
@@ -706,6 +474,53 @@ export default function SwitchIconMarker({
           </button>
         </div>
       </div>
+
+      {showShare && (
+        <div className="sim-share">
+          {share ? (
+            <>
+              <b>Send this link to the customer</b>
+              <p className="sim-muted">
+                They can open it on their phone without signing in and pick the icon for each key. Their choices save to this visit. The
+                link only shows these switch panels.
+              </p>
+              <div className="sim-share-row">
+                <input readOnly value={shareUrl} onFocus={(e) => e.currentTarget.select()} aria-label="Client link" />
+                <button type="button" className="sim-btn primary" onClick={copyLink}>
+                  Copy
+                </button>
+                <a
+                  className="sim-btn"
+                  href={`https://wa.me/?text=${encodeURIComponent(`Please choose the icons for your Noviq switches here: ${shareUrl}`)}`}
+                  target="_blank"
+                  rel="noreferrer"
+                >
+                  WhatsApp
+                </a>
+              </div>
+              <div className="sim-share-row">
+                <button type="button" className="sim-btn ghost" onClick={() => confirm("Make a new link? The old link will stop working.") && createLink()}>
+                  New link
+                </button>
+                <button type="button" className="sim-btn ghost danger" onClick={stopSharing}>
+                  Stop sharing
+                </button>
+                {marking.clientUpdatedAt && <span className="sim-muted">Customer last saved {new Date(marking.clientUpdatedAt).toLocaleString("en-IN")}</span>}
+              </div>
+            </>
+          ) : (
+            <>
+              <b>Let the customer choose the icons</b>
+              <p className="sim-muted">Creates a private link to these switch panels. The customer needs no login. You can stop sharing at any time.</p>
+              <div className="sim-share-row">
+                <button type="button" className="sim-btn primary" disabled={busy} onClick={createLink}>
+                  Create client link
+                </button>
+              </div>
+            </>
+          )}
+        </div>
+      )}
 
       {quotes && quotes.length > 0 && (
         <div className="sim-quotes">
@@ -759,6 +574,7 @@ export default function SwitchIconMarker({
                       <span>{b.name}</span>
                       <em>
                         {b.moduleSize} · {c.done}/{c.total}
+                        {b.clientUpdatedAt ? " · by customer" : ""}
                       </em>
                     </button>
                   );
@@ -796,6 +612,41 @@ export default function SwitchIconMarker({
                       <option key={m}>{m}</option>
                     ))}
                   </select>
+                </label>
+              </div>
+              <div className="sim-fields variant">
+                <label>
+                  Model
+                  <input
+                    value={active.variant?.model || ""}
+                    placeholder="e.g. Royal Edge"
+                    onChange={(e) => updateBoard(active.id, { variant: { ...active.variant, model: e.target.value } })}
+                  />
+                </label>
+                <label>
+                  Wi-Fi / Zigbee
+                  <select value={active.variant?.protocol || ""} onChange={(e) => updateBoard(active.id, { variant: { ...active.variant, protocol: e.target.value } })}>
+                    <option value="">Not set</option>
+                    <option>Wi-Fi</option>
+                    <option>Zigbee</option>
+                    <option>Remote based</option>
+                  </select>
+                </label>
+                <label>
+                  Glass / Acrylic
+                  <select value={active.variant?.finish || ""} onChange={(e) => updateBoard(active.id, { variant: { ...active.variant, finish: e.target.value } })}>
+                    <option value="">Not set</option>
+                    <option>Glass</option>
+                    <option>Acrylic</option>
+                  </select>
+                </label>
+                <label>
+                  Colour
+                  <input
+                    value={active.variant?.colour || ""}
+                    placeholder="e.g. Black / Gold"
+                    onChange={(e) => updateBoard(active.id, { variant: { ...active.variant, colour: e.target.value } })}
+                  />
                 </label>
               </div>
               {active.product && <p className="sim-product">{active.product}</p>}
@@ -877,11 +728,4 @@ export default function SwitchIconMarker({
       )}
     </div>
   );
-}
-
-function shortName(name: string) {
-  return String(name || "Switch panel")
-    .replace(/^Noviq\s+/i, "")
-    .replace(/\s*\(All 6A Switch\)/i, "")
-    .trim();
 }
