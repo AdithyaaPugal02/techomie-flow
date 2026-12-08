@@ -19,6 +19,39 @@ const activity = (userId: string, id: number, type: string, content: string) => 
 const parse = (v: any, fallback: any = {}) => { try { return typeof v === "string" ? JSON.parse(v) : v ?? fallback; } catch { return fallback; } };
 const statuses = ["Draft", "Ready for Review", "Sent", "Viewed", "Negotiation", "Accepted", "Rejected", "Expired", "Revised", "Converted to Project"];
 
+// Next quotation number, using the same prefix and start number as a new quotation.
+async function nextQuoteNumber(table: "quotations" | "dealer_quotations") {
+  const row = await env.DB.prepare("SELECT value FROM settings WHERE key='numbering'").first<{ value: string }>(),
+    numbering = parse(row?.value, {}),
+    prefix = String(numbering?.quotePrefix || "QT"),
+    start = Number(numbering?.quoteStart || 1145);
+  const next = await env.DB.prepare(`SELECT COALESCE(MAX(CAST(substr(number,length(?)+2) AS INTEGER)),? - 1)+1 n FROM ${table} WHERE number LIKE ?`).bind(prefix, start, `${prefix}-%`).first<{ n: number }>();
+  return `${prefix}-${next?.n || start}`;
+}
+
+// The content to copy into a cloned quotation: the current version, or an
+// earlier revision when one is asked for. Dates restart from today.
+async function cloneSnapshot(quote: R, revisionTable: string, revision: unknown) {
+  let source = quote.snapshot;
+  if (revision !== undefined && revision !== null && revision !== "") {
+    const rev = await env.DB.prepare(`SELECT snapshot FROM ${revisionTable} WHERE quotation_id=? AND revision=?`).bind(Number(quote.id), Number(revision)).first<R>();
+    if (!rev) throw Response.json({ error: "Revision not found" }, { status: 404 });
+    source = rev.snapshot;
+  }
+  const snapshot = parse(source, {}), fromRevision = source !== quote.snapshot;
+  // An earlier revision has its own total; the workspace recalculates it exactly on the next save.
+  const lines: R[] = [...(snapshot.floors || []).flatMap((f: R) => (f.rooms || []).flatMap((r: R) => r.items || [])), ...(snapshot.projectItems || [])];
+  const total = fromRevision
+    ? Math.round(lines.filter((x) => !x.optional).reduce((sum, x) => {
+        const taxable = (Number(x.price || 0) - (Number(x.price || 0) * Number(x.discount || 0)) / 100) * (Number(x.qty) || 1);
+        return sum + taxable * (1 + (x.taxMode === "Non-GST" ? 0 : Number(x.gst ?? 18)) / 100);
+      }, 0) * 100) / 100
+    : Number(quote.total || 0);
+  const quoteDate = stamp().slice(0, 10), validUntil = new Date(Date.now() + 30 * 86400000).toISOString().slice(0, 10);
+  snapshot.details = { ...(snapshot.details || {}), quoteDate, validUntil };
+  return { snapshot, quoteDate, validUntil, total };
+}
+
 export async function GET(req: Request) {
   try {
     const u = await requireUser(["admin", "crm", "sales", "dealer"]), x = new URL(req.url), id = x.searchParams.get("id"), revision = x.searchParams.get("revision");
@@ -454,16 +487,18 @@ export async function PATCH(req: Request) {
       }
 
       if (action === "duplicate") {
-        const now = stamp(), next = await env.DB.prepare("SELECT COALESCE(MAX(CAST(substr(number,4) AS INTEGER)),1144)+1 n FROM dealer_quotations WHERE number LIKE 'QT-%'").first<{ n: number }>(), number = `QT-${next?.n || 1145}`;
+        const now = stamp(), number = await nextQuoteNumber("dealer_quotations"), { snapshot, quoteDate, validUntil, total } = await cloneSnapshot(quote, "dealer_quotation_revisions", p.revision), title = String(p.title || `${snapshot.details?.title || quote.title} (Copy)`);
+      if (snapshot.details?.title) snapshot.details.title = title;
         const row = await env.DB.prepare(
-          "INSERT INTO dealer_quotations(dealer_id,number,revision,customer_id,site_id,title,quote_type,category,quote_date,valid_until,status,snapshot,total,dealer_cost_ex_gst,dealer_gst,dealer_cost_with_gst,dealer_profit,dealer_margin,sales_id,created_by,created_at,updated_at)VALUES(?,?,0,?,?,?,?,?,date('now'),date('now','+30 day'),'Draft',?,?,?,?,?,?,?,?,?,?,?) RETURNING id"
+          "INSERT INTO dealer_quotations(dealer_id,number,revision,customer_id,site_id,title,quote_type,category,quote_date,valid_until,status,snapshot,total,dealer_cost_ex_gst,dealer_gst,dealer_cost_with_gst,dealer_profit,dealer_margin,sales_id,created_by,created_at,updated_at)VALUES(?,?,0,?,?,?,?,?,?,?,'Draft',?,?,?,?,?,?,?,?,?,?,?) RETURNING id"
         ).bind(
-          u.id, number, quote.customer_id, quote.site_id, `${quote.title} (Copy)`, quote.quote_type, quote.category,
-          quote.snapshot, quote.total, quote.dealer_cost_ex_gst || 0, quote.dealer_gst || 0, quote.dealer_cost_with_gst || 0,
+          u.id, number, quote.customer_id, quote.site_id, title, quote.quote_type, quote.category, quoteDate, validUntil,
+          JSON.stringify(snapshot), total, quote.dealer_cost_ex_gst || 0, quote.dealer_gst || 0, quote.dealer_cost_with_gst || 0,
           quote.dealer_profit || 0, quote.dealer_margin || 0, u.id, u.id, now, now
         ).first<{ id: number }>();
-        await env.DB.prepare("INSERT INTO dealer_quotation_revisions(id,quotation_id,revision,snapshot,created_by,created_at)VALUES(?,?,0,?,?,?)").bind(crypto.randomUUID(), row!.id, quote.snapshot, u.id, now).run();
+        await env.DB.prepare("INSERT INTO dealer_quotation_revisions(id,quotation_id,revision,snapshot,created_by,created_at)VALUES(?,?,0,?,?,?)").bind(crypto.randomUUID(), row!.id, JSON.stringify(snapshot), u.id, now).run();
         await audit(u.id, "quote_duplicated", row!.id);
+        await activity(u.id, row!.id, "Cloned", `Cloned from ${quote.number}${p.revision != null && p.revision !== "" ? ` revision ${p.revision}` : ""}`);
         return Response.json({ ok: true, id: row!.id, number });
       }
 
@@ -501,11 +536,13 @@ export async function PATCH(req: Request) {
     }
 
     if (action === "duplicate") {
-      const now = stamp(), next = await env.DB.prepare("SELECT COALESCE(MAX(CAST(substr(number,4) AS INTEGER)),1144)+1 n FROM quotations WHERE number LIKE 'QT-%'").first<{ n: number }>(), number = `QT-${next?.n || 1145}`;
+      const now = stamp(), number = await nextQuoteNumber("quotations"), { snapshot, quoteDate, validUntil, total } = await cloneSnapshot(quote, "quotation_revisions", p.revision), title = String(p.title || `${snapshot.details?.title || quote.title} (Copy)`);
+      if (snapshot.details?.title) snapshot.details.title = title;
       const dupSalesId = quote.sales_id || u.id;
-      const row = await env.DB.prepare("INSERT INTO quotations(number,revision,customer_id,site_id,title,quote_type,category,quote_date,valid_until,status,snapshot,total,sales_id,created_by,created_at,updated_at)VALUES(?,0,?,?,?,?,?,date('now'),date('now','+30 day'),'Draft',?,?,?,?,?,?) RETURNING id").bind(number, quote.customer_id, quote.site_id, `${quote.title} (Copy)`, quote.quote_type, quote.category, quote.snapshot, quote.total, dupSalesId, u.id, now, now).first<{ id: number }>();
-      await env.DB.prepare("INSERT INTO quotation_revisions(id,quotation_id,revision,snapshot,created_by,created_at)VALUES(?,?,0,?,?,?)").bind(crypto.randomUUID(), row!.id, quote.snapshot, u.id, now).run();
+      const row = await env.DB.prepare("INSERT INTO quotations(number,revision,customer_id,site_id,title,quote_type,category,quote_date,valid_until,status,snapshot,total,sales_id,created_by,created_at,updated_at)VALUES(?,0,?,?,?,?,?,?,?,'Draft',?,?,?,?,?,?) RETURNING id").bind(number, quote.customer_id, quote.site_id, title, quote.quote_type, quote.category, quoteDate, validUntil, JSON.stringify(snapshot), total, dupSalesId, u.id, now, now).first<{ id: number }>();
+      await env.DB.prepare("INSERT INTO quotation_revisions(id,quotation_id,revision,snapshot,created_by,created_at)VALUES(?,?,0,?,?,?)").bind(crypto.randomUUID(), row!.id, JSON.stringify(snapshot), u.id, now).run();
       await audit(u.id, "quote_duplicated", row!.id);
+      await activity(u.id, row!.id, "Cloned", `Cloned from ${quote.number}${p.revision != null && p.revision !== "" ? ` revision ${p.revision}` : ""}`);
       return Response.json({ ok: true, id: row!.id, number });
     }
 

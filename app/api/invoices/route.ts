@@ -83,6 +83,162 @@ const calculate = (lines: Line[], interstate: boolean, inclusive: boolean) => {
   };
 };
 
+type Row = Record<string, unknown>;
+const tablesFor = (dealer: boolean) =>
+  dealer
+    ? { inv: "dealer_invoices", items: "dealer_invoice_items", pays: "dealer_invoice_payments" }
+    : { inv: "tax_invoices", items: "tax_invoice_items", pays: "invoice_payments" };
+const asJson = (v: unknown) => (typeof v === "string" ? v : JSON.stringify(v ?? {}));
+const asObject = (v: unknown): Row => {
+  try {
+    return (typeof v === "string" ? JSON.parse(v) : v) as Row || {};
+  } catch {
+    return {};
+  }
+};
+// TSD/26-27/0012-R2 -> TSD/26-27/0012
+const baseNumber = (n: string) => n.replace(/-R\d+$/, "");
+const addDays = (date: string, days: number) => {
+  const d = new Date(`${date}T00:00:00Z`);
+  d.setUTCDate(d.getUTCDate() + days);
+  return d.toISOString().slice(0, 10);
+};
+
+// Copies an invoice and its lines into a new draft.
+// clone: a fresh, unrelated draft dated today.
+// revision: a draft that replaces a finalised invoice. When it is finalised
+// it gets the original's number with -R<n>, and the original is cancelled.
+async function copyInvoice(dealer: boolean, src: Row, userId: string, mode: "clone" | "revision") {
+  const T = tablesFor(dealer),
+    id = crypto.randomUUID(),
+    now = new Date().toISOString(),
+    prev = asObject(src.snapshot),
+    snap: Row = { ...prev };
+  for (const k of ["id", "action", "revision", "revisionOf", "revisionOfNumber", "revisionBase", "revisionReason", "clonedFrom", "clonedFromNumber"]) delete snap[k];
+
+  const srcDate = String(src.invoice_date || now.slice(0, 10));
+  let invoiceDate = srcDate,
+    dueDate = (src.due_date as string | null) || null;
+  if (mode === "clone") {
+    invoiceDate = now.slice(0, 10);
+    if (dueDate) {
+      const gap = Math.round((Date.parse(`${dueDate}T00:00:00Z`) - Date.parse(`${srcDate}T00:00:00Z`)) / 86400000);
+      dueDate = Number.isFinite(gap) ? addDays(invoiceDate, Math.max(0, gap)) : null;
+    }
+    snap.clonedFrom = src.id;
+    snap.clonedFromNumber = src.number || null;
+  } else {
+    snap.revision = Number(prev.revision || 0) + 1;
+    snap.revisionOf = src.id;
+    snap.revisionOfNumber = src.number;
+    snap.revisionBase = baseNumber(String(src.number || ""));
+  }
+  snap.invoiceDate = invoiceDate;
+  snap.dueDate = dueDate;
+
+  const shared = [
+    src.quotation_id ?? null,
+    src.customer_id,
+    src.site_id ?? null,
+    invoiceDate,
+    dueDate,
+    src.billing_address,
+    src.shipping_address ?? src.billing_address,
+    src.customer_gstin ?? null,
+    src.place_of_supply,
+    src.place_of_supply_code,
+    src.supply_type,
+    src.pricing_mode || "exclusive",
+    src.subtotal,
+    src.discount_total ?? 0,
+    src.taxable_total,
+    src.cgst_total ?? 0,
+    src.sgst_total ?? 0,
+    src.igst_total ?? 0,
+    src.round_off ?? 0,
+    src.grand_total,
+    src.amount_words,
+    src.payment_terms ?? null,
+    asJson(src.bank_details),
+    asJson(src.company_snapshot),
+    JSON.stringify(snap),
+  ];
+  const tail = "quotation_id,customer_id,site_id,invoice_date,due_date,billing_address,shipping_address,customer_gstin,place_of_supply,place_of_supply_code,supply_type,pricing_mode,subtotal,discount_total,taxable_total,cgst_total,sgst_total,igst_total,round_off,grand_total,amount_words,payment_terms,bank_details,company_snapshot,snapshot,status,created_by,created_at,updated_at";
+  const year = mode === "clone" ? fy(invoiceDate) : String(src.financial_year || fy(invoiceDate));
+  if (dealer) {
+    await env.DB.prepare(
+      `INSERT INTO dealer_invoices (id,dealer_id,number,financial_year,${tail}) VALUES (${Array(33).fill("?").join(",")})`,
+    )
+      .bind(id, src.dealer_id ?? userId, `DRAFT-${now.slice(0, 10)}-${id.slice(0, 6)}`, year, ...shared, "Draft", userId, now, now)
+      .run();
+  } else {
+    await env.DB.prepare(
+      `INSERT INTO tax_invoices (id,financial_year,project_id,${tail}) VALUES (${Array(32).fill("?").join(",")})`,
+    )
+      .bind(id, year, src.project_id ?? null, ...shared, "Draft", userId, now, now)
+      .run();
+  }
+
+  const lines = (await env.DB.prepare(`SELECT * FROM ${T.items} WHERE invoice_id=? ORDER BY sort_order`).bind(src.id).all<Row>()).results;
+  const stmts = lines.map((x) =>
+    env.DB.prepare(
+      `INSERT INTO ${T.items} (id,invoice_id,description,sku,hsn_sac,uqc,quantity,rate,discount_rate,discount_amount,taxable_value,gst_rate,cgst_amount,sgst_amount,igst_amount,total,sort_order) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+    ).bind(
+      crypto.randomUUID(), id, x.description, x.sku ?? null, x.hsn_sac, x.uqc ?? "NOS", x.quantity, x.rate,
+      x.discount_rate ?? 0, x.discount_amount ?? 0, x.taxable_value, x.gst_rate, x.cgst_amount ?? 0,
+      x.sgst_amount ?? 0, x.igst_amount ?? 0, x.total, x.sort_order ?? 0,
+    ),
+  );
+  if (stmts.length) await env.DB.batch(stmts);
+  return { id, revision: snap.revision as number | undefined };
+}
+
+// Number for a finalised revision: the original number with -R<n>, skipping
+// any suffix that is already taken.
+async function revisionNumber(table: string, base: string, revision: number) {
+  let n = Math.max(1, revision);
+  for (;;) {
+    const taken = await env.DB.prepare(`SELECT 1 FROM ${table} WHERE number=?`).bind(`${base}-R${n}`).first();
+    if (!taken) return { number: `${base}-R${n}`, revision: n };
+    n += 1;
+  }
+}
+
+// Checks that a draft revision can still replace the invoice it revises.
+async function revisionTarget(dealer: boolean, invoice: Row) {
+  const snap = asObject(invoice.snapshot);
+  if (!snap.revisionOf) return null;
+  const prev = await env.DB.prepare(`SELECT id,number,status,locked_at FROM ${tablesFor(dealer).inv} WHERE id=?`)
+    .bind(String(snap.revisionOf))
+    .first<Row>();
+  if (!prev || !prev.locked_at || prev.status === "Cancelled")
+    throw Response.json(
+      {
+        error:
+          "The invoice this draft revises is missing, cancelled or already replaced by another revision. Clone this draft instead to issue it as a new invoice.",
+      },
+      { status: 409 },
+    );
+  return { prev, snap, base: String(snap.revisionBase || baseNumber(String(prev.number || ""))), revision: Number(snap.revision || 1) };
+}
+
+// After a revision is finalised: cancel the original and carry its payments over.
+async function supersede(dealer: boolean, prev: Row, newId: string, newNumber: string, grandTotal: number, userId: string) {
+  const T = tablesFor(dealer),
+    now = new Date().toISOString();
+  await env.DB.prepare(`UPDATE ${T.inv} SET status='Cancelled',cancelled_at=?,cancel_reason=?,updated_at=? WHERE id=?`)
+    .bind(now, `Superseded by revised invoice ${newNumber}`, now, prev.id)
+    .run();
+  await env.DB.prepare(`UPDATE ${T.pays} SET invoice_id=? WHERE invoice_id=?`).bind(newId, prev.id).run();
+  const paid = await env.DB.prepare(`SELECT COALESCE(SUM(amount),0) paid FROM ${T.pays} WHERE invoice_id=?`).bind(newId).first<{ paid: number }>();
+  const total = Number(paid?.paid || 0);
+  if (total > 0)
+    await env.DB.prepare(`UPDATE ${T.inv} SET status=?,updated_at=? WHERE id=?`)
+      .bind(total >= grandTotal ? "Paid" : "Partially Paid", now, newId)
+      .run();
+  await audit(userId, dealer ? "dealer_invoice_superseded" : "invoice_superseded", String(prev.id));
+}
+
 export async function GET(req: Request) {
   try {
     const u = await requireUser(["admin", "crm", "sales", "technician", "dealer"]);
@@ -113,7 +269,7 @@ export async function GET(req: Request) {
             payments: payments.results,
             notes: [],
             paid,
-            balance: Math.max(0, Number(invoice.grand_total) - paid),
+            balance: invoice.status === "Cancelled" ? 0 : Math.max(0, Number(invoice.grand_total) - paid),
           },
         });
       }
@@ -148,7 +304,7 @@ export async function GET(req: Request) {
             payments: payments.results,
             notes: [],
             paid,
-            balance: Math.max(0, Number(invoice.grand_total) - paid),
+            balance: invoice.status === "Cancelled" ? 0 : Math.max(0, Number(invoice.grand_total) - paid),
           },
         });
       }
@@ -175,7 +331,7 @@ export async function GET(req: Request) {
           payments: payments.results,
           notes: notes.results,
           paid,
-          balance: Math.max(0, Number(invoice.grand_total) - paid),
+          balance: invoice.status === "Cancelled" ? 0 : Math.max(0, Number(invoice.grand_total) - paid),
         },
       });
     }
@@ -189,7 +345,7 @@ export async function GET(req: Request) {
       sql += " ORDER BY invoice_date DESC,number DESC";
       const rows = (await env.DB.prepare(sql).bind(...args).all<Record<string, any>>()).results.map((r): Record<string, any> => ({
         ...r,
-        balance: Math.max(0, Number(r.grand_total) - Number(r.paid)),
+        balance: r.status === "Cancelled" ? 0 : Math.max(0, Number(r.grand_total) - Number(r.paid)),
       }));
 
       const finalised = rows.filter((r) => r.status !== "Draft" && r.status !== "Cancelled");
@@ -243,7 +399,7 @@ export async function GET(req: Request) {
         .all<Record<string, any>>()
     ).results.map((r): Record<string, any> => ({
       ...r,
-      balance: Math.max(0, Number(r.grand_total) - Number(r.paid)),
+      balance: r.status === "Cancelled" ? 0 : Math.max(0, Number(r.grand_total) - Number(r.paid)),
     }));
     const finalised = rows.filter(
       (r) => r.status !== "Draft" && r.status !== "Cancelled",
@@ -612,6 +768,14 @@ export async function PATCH(req: Request) {
 
       const locked = !!invoice.locked_at;
 
+      if (action === "clone" || action === "revision") {
+        if (action === "revision" && (!locked || invoice.status === "Cancelled"))
+          return Response.json({ error: "Only a finalised invoice that is not cancelled can be revised. Edit a draft directly." }, { status: 409 });
+        const copy = await copyInvoice(true, invoice, user.id, action);
+        await audit(user.id, action === "clone" ? "invoice_cloned" : "invoice_revision_created", copy.id);
+        return Response.json({ ok: true, id: copy.id, revision: copy.revision ?? null, status: "Draft" }, { status: 201 });
+      }
+
       if (action === "template") {
         if (locked || invoice.status !== "Draft")
           return Response.json({ error: "A finalised invoice design is immutable" }, { status: 423 });
@@ -690,18 +854,25 @@ export async function PATCH(req: Request) {
         if (locked || invoice.status !== "Draft")
           return Response.json({ error: "Only a draft invoice can be finalised" }, { status: 409 });
 
-        const year = String(invoice.financial_year);
-        const dealerCode = String(user.name || user.id.slice(0, 4)).replace(/[^A-Za-z0-9]/g, "").toUpperCase().slice(0, 5) || "DLR";
-        const seq = await env.DB.prepare(
-          "INSERT INTO dealer_invoice_sequences (dealer_id, financial_year, last_number, updated_at) VALUES (?, ?, 1, ?) ON CONFLICT(dealer_id, financial_year) DO UPDATE SET last_number=dealer_invoice_sequences.last_number+1, updated_at=excluded.updated_at RETURNING last_number"
-        ).bind(user.id, year, new Date().toISOString()).first<{ last_number: number }>();
-        const number = `DLR-${dealerCode}/${year}/${String(seq?.last_number || 1).padStart(4, "0")}`;
+        const target = await revisionTarget(true, invoice);
+        let number: string;
+        if (target) {
+          number = (await revisionNumber("dealer_invoices", target.base, target.revision)).number;
+        } else {
+          const year = String(invoice.financial_year);
+          const dealerCode = String(user.name || user.id.slice(0, 4)).replace(/[^A-Za-z0-9]/g, "").toUpperCase().slice(0, 5) || "DLR";
+          const seq = await env.DB.prepare(
+            "INSERT INTO dealer_invoice_sequences (dealer_id, financial_year, last_number, updated_at) VALUES (?, ?, 1, ?) ON CONFLICT(dealer_id, financial_year) DO UPDATE SET last_number=dealer_invoice_sequences.last_number+1, updated_at=excluded.updated_at RETURNING last_number"
+          ).bind(user.id, year, new Date().toISOString()).first<{ last_number: number }>();
+          number = `DLR-${dealerCode}/${year}/${String(seq?.last_number || 1).padStart(4, "0")}`;
+        }
 
         await env.DB.prepare(
           "UPDATE dealer_invoices SET number=?,status='Finalised',locked_at=?,updated_at=? WHERE id=? AND locked_at IS NULL",
         ).bind(number, new Date().toISOString(), new Date().toISOString(), id).run();
+        if (target) await supersede(true, target.prev, id, number, Number(invoice.grand_total), user.id);
         await audit(user.id, "dealer_invoice_finalised", id);
-        return Response.json({ ok: true, number, status: "Finalised" });
+        return Response.json({ ok: true, number, status: "Finalised", supersedes: target ? target.prev.number : null });
       }
 
       if (action === "payment") {
@@ -733,6 +904,15 @@ export async function PATCH(req: Request) {
       return Response.json({ error: "Invoice not found" }, { status: 404 });
 
     const locked = !!invoice.locked_at;
+
+    if (action === "clone" || action === "revision") {
+      if (action === "revision" && (!locked || invoice.status === "Cancelled"))
+        return Response.json({ error: "Only a finalised invoice that is not cancelled can be revised. Edit a draft directly." }, { status: 409 });
+      const copy = await copyInvoice(false, invoice, user.id, action);
+      await audit(user.id, action === "clone" ? "invoice_cloned" : "invoice_revision_created", copy.id);
+      return Response.json({ ok: true, id: copy.id, revision: copy.revision ?? null, status: "Draft" }, { status: 201 });
+    }
+
     if (action === "template") {
       if (locked || invoice.status !== "Draft")
         return Response.json({ error: "A finalised invoice design is immutable" }, { status: 423 });
@@ -885,21 +1065,28 @@ export async function PATCH(req: Request) {
         return Response.json({ error: `Cannot finalise invoice: ${posVal.message}` }, { status: 400 });
       }
 
-      const year = String(invoice.financial_year);
-      const seq = await env.DB.prepare(
-        "INSERT INTO invoice_sequences (financial_year,last_number,updated_at) VALUES (?,1,?) ON CONFLICT(financial_year) DO UPDATE SET last_number=invoice_sequences.last_number+1,updated_at=excluded.updated_at RETURNING last_number",
-      )
-        .bind(year, new Date().toISOString())
-        .first<{ last_number: number }>();
-      const number = `TSD/${year}/${String(seq?.last_number || 1).padStart(4, "0")}`;
+      const target = await revisionTarget(false, invoice);
+      let number: string;
+      if (target) {
+        number = (await revisionNumber("tax_invoices", target.base, target.revision)).number;
+      } else {
+        const year = String(invoice.financial_year);
+        const seq = await env.DB.prepare(
+          "INSERT INTO invoice_sequences (financial_year,last_number,updated_at) VALUES (?,1,?) ON CONFLICT(financial_year) DO UPDATE SET last_number=invoice_sequences.last_number+1,updated_at=excluded.updated_at RETURNING last_number",
+        )
+          .bind(year, new Date().toISOString())
+          .first<{ last_number: number }>();
+        number = `TSD/${year}/${String(seq?.last_number || 1).padStart(4, "0")}`;
+      }
 
       await env.DB.prepare(
         "UPDATE tax_invoices SET number=?,status='Finalised',locked_at=?,updated_at=? WHERE id=? AND locked_at IS NULL",
       )
         .bind(number, new Date().toISOString(), new Date().toISOString(), id)
         .run();
+      if (target) await supersede(false, target.prev, id, number, Number(invoice.grand_total), user.id);
       await audit(user.id, "invoice_finalised", id);
-      return Response.json({ ok: true, number, status: "Finalised" });
+      return Response.json({ ok: true, number, status: "Finalised", supersedes: target ? target.prev.number : null });
     }
 
     if (action === "payment") {

@@ -48,6 +48,23 @@ const activity = (u: string, id: number, type: string, text: string) =>
     .bind(String(id), type, text, u, now())
     .run();
 
+// Keeps the revision row of the version being closed in step with its final
+// content, so the history shows what each revision really contained.
+async function closeRevision(table: string, id: number, revision: number, snapshot: unknown, userId: string, t: string) {
+  const body = typeof snapshot === "string" ? snapshot : JSON.stringify(snapshot ?? {});
+  const row = await env.DB.prepare(`SELECT id FROM ${table} WHERE quotation_id=? AND revision=?`).bind(id, revision).first<R>();
+  if (row) await env.DB.prepare(`UPDATE ${table} SET snapshot=? WHERE id=?`).bind(body, row.id).run();
+  else await env.DB.prepare(`INSERT INTO ${table}(id,quotation_id,revision,snapshot,created_by,created_at)VALUES(?,?,?,?,?,?)`).bind(crypto.randomUUID(), id, revision, body, userId, t).run();
+}
+
+// Loads an earlier revision in place of the current version, read-only.
+async function withRevision(q: R, table: string, revision: string | null) {
+  if (revision === null || revision === "" || Number(revision) === Number(q.revision || 0)) return null;
+  const rev = await env.DB.prepare(`SELECT snapshot,created_at FROM ${table} WHERE quotation_id=? AND revision=?`).bind(Number(q.id), Number(revision)).first<R>();
+  if (!rev) throw Response.json({ error: "Revision not found" }, { status: 404 });
+  return { snapshot: parse(rev.snapshot), revision: Number(revision), created_at: rev.created_at };
+}
+
 export async function GET(req: Request) {
   try {
     const u = await requireUser(["admin", "crm", "sales", "dealer"]),
@@ -92,10 +109,12 @@ export async function GET(req: Request) {
           .all(),
       ]);
 
-      const snapshot = parse(q.snapshot);
+      const past = await withRevision(q, "dealer_quotation_revisions", x.searchParams.get("revision"));
+      const snapshot = past ? past.snapshot : parse(q.snapshot);
       return Response.json({
         quotation: {
           ...q,
+          ...(past ? { revision: past.revision, current_revision: q.revision, historical: true, revision_saved_at: past.created_at } : {}),
           snapshot: redact(snapshot),
         },
         activities: activities.results,
@@ -171,10 +190,12 @@ export async function GET(req: Request) {
       ).all(),
     ]);
 
-    const snapshot = parse(q.snapshot);
+    const past = await withRevision(q, revTable, x.searchParams.get("revision"));
+    const snapshot = past ? past.snapshot : parse(q.snapshot);
     return Response.json({
       quotation: {
         ...q,
+        ...(past ? { revision: past.revision, current_revision: q.revision, historical: true, revision_saved_at: past.created_at } : {}),
         snapshot: u.role === "admin" ? snapshot : redact(snapshot),
       },
       activities: activities.results,
@@ -419,10 +440,13 @@ export async function PATCH(req: Request) {
       }
 
       if (action === "revision") {
-        const rev = Number(q.revision || 0) + 1, t = now();
+        if (String(q.status) === "Converted to Project")
+          return Response.json({ error: "A quotation converted to a project cannot be revised. Clone it instead." }, { status: 409 });
+        const rev = Number(q.revision || 0) + 1, t = now(), reason = String(p.reason || "").trim().slice(0, 500);
+        await closeRevision("dealer_quotation_revisions", id, Number(q.revision || 0), q.snapshot, u.id, t);
         await env.DB.prepare("UPDATE dealer_quotations SET revision=?,status='Revised',updated_at=? WHERE id=?").bind(rev, t, id).run();
-        await env.DB.prepare("INSERT INTO dealer_quotation_revisions(id,quotation_id,revision,snapshot,created_by,created_at)VALUES(?,?,?,?,?,?)").bind(crypto.randomUUID(), id, rev, q.snapshot, u.id, t).run();
-        await activity(u.id, id, "Revision Created", `Revision ${rev} opened; previous version remains read-only`);
+        await env.DB.prepare("INSERT INTO dealer_quotation_revisions(id,quotation_id,revision,snapshot,created_by,created_at)VALUES(?,?,?,?,?,?)").bind(crypto.randomUUID(), id, rev, typeof q.snapshot === "string" ? q.snapshot : JSON.stringify(q.snapshot ?? {}), u.id, t).run();
+        await activity(u.id, id, "Revision Created", `Revision ${rev} opened from revision ${Number(q.revision || 0)}${reason ? `: ${reason}` : ""}. The earlier revision stays read-only.`);
         await audit(u.id, "quote_revision_created", id);
         return Response.json({ ok: true, revision: rev, status: "Revised" });
       }
@@ -739,21 +763,16 @@ export async function PATCH(req: Request) {
     }
 
     if (action === "revision") {
-      if (
-        ![
-          "Sent",
-          "Viewed",
-          "Negotiation",
-          "Revision Required",
-          "Rejected",
-        ].includes(String(q.status))
-      )
+      if (String(q.status) === "Converted to Project")
         return Response.json(
-          { error: "Only a customer-shared quotation can be revised" },
+          { error: "A quotation converted to a project cannot be revised. Clone it instead." },
           { status: 409 },
         );
       const rev = Number(q.revision || 0) + 1,
-        t = now();
+        t = now(),
+        reason = String(p.reason || "").trim().slice(0, 500),
+        body = typeof q.snapshot === "string" ? q.snapshot : JSON.stringify(q.snapshot ?? {});
+      await closeRevision("quotation_revisions", id, Number(q.revision || 0), body, u.id, t);
       await env.DB.prepare(
         "UPDATE quotations SET revision=?,status='Revised',updated_at=? WHERE id=?",
       )
@@ -762,13 +781,13 @@ export async function PATCH(req: Request) {
       await env.DB.prepare(
         "INSERT INTO quotation_revisions(id,quotation_id,revision,snapshot,created_by,created_at)VALUES(?,?,?,?,?,?)",
       )
-        .bind(crypto.randomUUID(), id, rev, q.snapshot, u.id, t)
+        .bind(crypto.randomUUID(), id, rev, body, u.id, t)
         .run();
       await activity(
         u.id,
         id,
         "Revision Created",
-        `Revision ${rev} opened; previous version remains read-only`,
+        `Revision ${rev} opened from revision ${Number(q.revision || 0)}${reason ? `: ${reason}` : ""}. The earlier revision stays read-only.`,
       );
       await audit(u.id, "quote_revision_created", id);
       return Response.json({ ok: true, revision: rev, status: "Revised" });

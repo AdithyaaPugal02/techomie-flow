@@ -726,6 +726,37 @@ export default function InvoiceModule({ rooms, details, focusId, role }: Props) 
     await load();
     await openInvoice(id);
   };
+  const copyInvoice = async (source: Invoice, mode: "clone" | "revision") => {
+    const rev = invoiceRevision(source),
+      label = source.number || "this draft";
+    if (mode === "clone" && !confirm(`Clone ${label} into a new draft invoice dated today?`)) return;
+    if (
+      mode === "revision" &&
+      !confirm(
+        `Create revision R${(rev?.revision || 0) + 1} of ${label}?\n\nA new draft opens with the same lines for you to correct. When you finalise it, it is numbered ${String(source.number || "").replace(/-R\d+$/, "")}-R${(rev?.revision || 0) + 1}, ${label} is cancelled as superseded, and its payments move to the revision.`,
+      )
+    )
+      return;
+    setBusy(true);
+    const r = await fetch("/api/invoices", {
+        method: "PATCH",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ id: source.id, action: mode }),
+      }),
+      d = await r.json();
+    setBusy(false);
+    if (!r.ok) {
+      setMessage(d.error || "Unable to copy invoice");
+      return;
+    }
+    setMessage(
+      mode === "clone"
+        ? `${label} cloned into a new draft invoice`
+        : `Draft revision R${d.revision} of ${label} created. Edit it, then finalise to replace the original.`,
+    );
+    await load();
+    await openInvoice(d.id);
+  };
   const recordPayment = async () => {
     if (!selected) return;
     setBusy(true);
@@ -891,7 +922,12 @@ export default function InvoiceModule({ rooms, details, focusId, role }: Props) 
               >
                 <div className="invoicemain">
                   <span>
-                    <b>{i.number || "DRAFT"}</b>
+                    <b>
+                      {i.number || "DRAFT"}
+                      {i.status === "Draft" && invoiceRevision(i) && (
+                        <small className="invrevtag">R{invoiceRevision(i)!.revision}</small>
+                      )}
+                    </b>
                     <small>
                       {i.customer_name as string} · {i.invoice_date as string}
                     </small>
@@ -933,6 +969,18 @@ export default function InvoiceModule({ rooms, details, focusId, role }: Props) 
                       ✏ Edit
                     </button>
                   )}
+                  <button
+                    type="button"
+                    className="invclonebtn"
+                    title="Clone into a new draft invoice"
+                    disabled={busy}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      copyInvoice(i, "clone");
+                    }}
+                  >
+                    ⧉ Clone
+                  </button>
                   {(role === "admin" || (role === "dealer" && i.status === "Draft")) && (
                     <button
                       type="button"
@@ -978,6 +1026,9 @@ export default function InvoiceModule({ rooms, details, focusId, role }: Props) 
                     <b>{selected.number || "Draft invoice"}</b>
                     <span>
                       {selected.status}
+                      {invoiceRevision(selected)
+                        ? ` · Revision R${invoiceRevision(selected)!.revision} of ${invoiceRevision(selected)!.of}`
+                        : ""}
                       {selected.pdf_key ? " · Permanent PDF stored" : ""}
                     </span>
                   </div>
@@ -1040,6 +1091,13 @@ export default function InvoiceModule({ rooms, details, focusId, role }: Props) 
                         <button onClick={() => setShowNote(true)}>
                           Credit / Debit note
                         </button>
+                        <button
+                          disabled={busy}
+                          onClick={() => copyInvoice(selected, "revision")}
+                          title="Issue a corrected version that replaces this invoice"
+                        >
+                          ＋ New revision (R{(invoiceRevision(selected)?.revision || 0) + 1})
+                        </button>
                         {selected.status !== "Paid" && (
                           <button onClick={cancelInvoice}>
                             Cancel invoice
@@ -1047,6 +1105,13 @@ export default function InvoiceModule({ rooms, details, focusId, role }: Props) 
                         )}
                       </>
                     )}
+                  <button
+                    disabled={busy}
+                    onClick={() => copyInvoice(selected, "clone")}
+                    title="Copy into a new draft invoice dated today"
+                  >
+                    ⧉ Clone
+                  </button>
                   <button onClick={() => window.print()}>Print</button>
                   <button onClick={() => generatePdf(true)}>
                     Download PDF
@@ -1674,10 +1739,20 @@ export default function InvoiceModule({ rooms, details, focusId, role }: Props) 
             <div className="lockicon">&#128274;</div>
             <div>
               <b>This action cannot be undone</b>
-              <p>
-                Techomie OS will assign the next consecutive tax invoice number
-                and permanently lock the customer, items, tax values and total.
-              </p>
+              {invoiceRevision(selected) ? (
+                <p>
+                  This is revision R{invoiceRevision(selected)!.revision} of{" "}
+                  {invoiceRevision(selected)!.of}. It will be numbered{" "}
+                  {invoiceRevision(selected)!.of.replace(/-R\d+$/, "")}-R{invoiceRevision(selected)!.revision}.{" "}
+                  {invoiceRevision(selected)!.of} will be cancelled as superseded and its payments
+                  will move to this revision.
+                </p>
+              ) : (
+                <p>
+                  Techomie OS will assign the next consecutive tax invoice number
+                  and permanently lock the customer, items, tax values and total.
+                </p>
+              )}
             </div>
             <dl>
               <div>
@@ -2105,6 +2180,14 @@ function Modal({
 function invoiceSnapshot(invoice: Invoice) {
   try { return typeof invoice.snapshot === "string" ? JSON.parse(invoice.snapshot) : (invoice.snapshot || {}); } catch { return {}; }
 }
+// Revision details kept in the invoice snapshot (set when a revision is created).
+function invoiceRevision(invoice: Invoice) {
+  const snap = invoiceSnapshot(invoice),
+    revision = Number(snap.revision || 0);
+  return revision > 0
+    ? { revision, of: String(snap.revisionOfNumber || ""), ofId: String(snap.revisionOf || "") }
+    : null;
+}
 function invoiceTemplate(invoice: Invoice, branding: Record<string, any>) {
   return String(invoiceSnapshot(invoice).templateId || branding.defaultInvoiceTemplate || "executive");
 }
@@ -2205,12 +2288,22 @@ function InvoicePaper({ invoice: i, branding, zoom = "fit" }: { invoice: Invoice
               </div>
               <h2>DRAFT TAX INVOICE</h2>
               <b>{i.number ? `DRAFT — ${i.number}` : "DRAFT — NOT A TAX INVOICE"}</b>
+              {invoiceRevision(i) && (
+                <small className="invrevnote">
+                  Revision R{invoiceRevision(i)!.revision} of {invoiceRevision(i)!.of}
+                </small>
+              )}
             </>
           ) : (
             <>
               <div className="doctitlebadge">ORIGINAL FOR RECIPIENT</div>
-              <h2>TAX INVOICE</h2>
+              <h2>{invoiceRevision(i) ? "REVISED TAX INVOICE" : "TAX INVOICE"}</h2>
               <b>{i.number || "TAX INVOICE"}</b>
+              {invoiceRevision(i) && (
+                <small className="invrevnote">
+                  Revision R{invoiceRevision(i)!.revision} · replaces {invoiceRevision(i)!.of}
+                </small>
+              )}
             </>
           )}
           <span className={`invstatuspill ${statusClass}`}>{statusLabel}</span>
