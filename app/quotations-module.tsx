@@ -9,6 +9,7 @@ import {
   useState,
   type CSSProperties,
 } from "react";
+import CustomerPicker from "./customer-picker";
 type R = Record<string, any>;
 
 export const resolveImageUrl = (v?: string | null) => {
@@ -2731,19 +2732,7 @@ function NewQuote({
         <div className="qcc-row">
           <label style={{ flex: 1 }}>
             <span>Customer *</span>
-            <select
-              value={customerId}
-              onChange={(e) => setCustomerId(e.target.value)}
-            >
-              <option value="">Select customer</option>
-              {customers.map((c: R) => (
-                <option value={c.id} key={c.id}>
-                  {c.customer_code ? `${c.customer_code} · ` : ""}
-                  {c.display_name || c.name}
-                  {c.phone ? ` · ${c.phone}` : ""}
-                </option>
-              ))}
-            </select>
+            <CustomerPicker customers={customers} value={customerId} onChange={setCustomerId} />
           </label>
           <button
             type="button"
@@ -3037,20 +3026,7 @@ function Details({
         <div className="qcc-row">
           <label style={{ flex: 1 }}>
             <span>Customer</span>
-            <select
-              disabled={locked}
-              value={customerId}
-              onChange={(e) => setCustomerId(e.target.value)}
-            >
-              <option value="">Select customer</option>
-              {allCustomers.map((customer: R) => (
-                <option key={customer.id} value={customer.id}>
-                  {customer.customer_code ? `${customer.customer_code} · ` : ""}
-                  {customer.display_name || customer.name}
-                  {customer.phone ? ` · ${customer.phone}` : ""}
-                </option>
-              ))}
-            </select>
+            <CustomerPicker customers={allCustomers} value={customerId} onChange={setCustomerId} disabled={locked} />
           </label>
           {!locked && (
             <button

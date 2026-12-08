@@ -256,7 +256,7 @@ export async function GET(req: Request) {
     }
 
     const customers = (await env.DB.prepare(
-      "SELECT id,customer_code,name,display_name,phone FROM customers WHERE archived=0 ORDER BY name"
+      "SELECT id,customer_code,name,display_name,primary_contact,phone,whatsapp,email,city,gstin FROM customers WHERE archived=0 ORDER BY name"
     ).all()).results;
     const sites = (await env.DB.prepare(
       "SELECT id,customer_id,name,address,city,state,contact_name,contact_phone FROM customer_sites WHERE archived=0 ORDER BY name"
