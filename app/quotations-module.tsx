@@ -960,6 +960,18 @@ function parseSwitchSpecs(name?: string, attrs: Record<string, any> = {}): Switc
   return { moduleSize, switches, fan, hasHvSwitch, hasAny16A, plugs };
 }
 
+// Copies a quotation (or one of its earlier revisions) into a new draft with
+// its own quotation number, revision 0.
+async function cloneQuotation(id: number, revision?: number | null) {
+  const r = await fetch("/api/quotations", {
+      method: "PATCH",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ id, action: "duplicate", ...(revision != null ? { revision } : {}) }),
+    }),
+    d = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(d.error || "Unable to clone quotation");
+  return d as { id: number; number: string };
+}
 export default function QuotationsModule({
   role,
   initialFilter,
@@ -1172,7 +1184,7 @@ export default function QuotationsModule({
           <div className={`qrow ${role === "admin" || role === "dealer" ? "admin" : ""}`} key={x.id} onClick={() => open(x.id)}>
             <span>
               <b>{x.number}</b>
-              <small>Revision {x.revision || 0}</small>
+              <small className="qrevtag">Rev {x.revision || 0}</small>
             </span>
             <span>
               <b>{x.customer_name}</b>
@@ -1217,6 +1229,22 @@ export default function QuotationsModule({
                 }}
               >
                 Open
+              </button>
+              <button
+                title="Clone into a new draft quotation"
+                onClick={async (e) => {
+                  e.stopPropagation();
+                  if (!confirm(`Clone quotation ${x.number || x.id} into a new draft?`)) return;
+                  try {
+                    const d = await cloneQuotation(x.id);
+                    setMsg(`Cloned ${x.number} as ${d.number}`);
+                    open(d.id);
+                  } catch (err) {
+                    setMsg(err instanceof Error ? err.message : "Unable to clone quotation");
+                  }
+                }}
+              >
+                ⧉ Clone
               </button>
               {role === "admin" && (
                 <button
@@ -1401,6 +1429,8 @@ function QuoteWorkspace({
     [activity, setActivity] = useState<R[]>([]),
     [revisions, setRevisions] = useState<R[]>([]),
     [files, setFiles] = useState<R[]>([]),
+    // An earlier revision opened read-only from the revision history.
+    [viewRevision, setViewRevision] = useState<number | null>(null),
     [newMode, setNewMode] = useState(!id),
     [customerId, setCustomerId] = useState(initialCustomerId || ""),
     [siteId, setSiteId] = useState(""),
@@ -1442,7 +1472,9 @@ function QuoteWorkspace({
   const totals = useMemo(() => calc(snap, dealerTier, role), [snap, dealerTier, role]);
   const load = useCallback(async () => {
     if (!id) return;
-    const r = await fetch(`/api/quotations/workspace?id=${id}`),
+    const r = await fetch(
+        `/api/quotations/workspace?id=${id}${viewRevision != null ? `&revision=${viewRevision}` : ""}`,
+      ),
       d = await r.json();
     if (r.ok) {
       setQuote(d.quotation);
@@ -1459,8 +1491,9 @@ function QuoteWorkspace({
       setFiles(d.files || []);
       if (d.filters) setLocalFilters(d.filters);
       setNewMode(false);
+      setDirty(false);
     } else notify(d.error);
-  }, [id]);
+  }, [id, viewRevision]);
   useEffect(() => {
     load();
   }, [load]);
@@ -1524,7 +1557,7 @@ function QuoteWorkspace({
     setSave("Unsaved changes");
   };
   const persist = useCallback(async () => {
-    if (!quote || !dirty) return;
+    if (!quote || !dirty || quote.historical) return;
     setSave("Saving…");
     const r = await fetch("/api/quotations/workspace", {
         method: "PATCH",
@@ -1598,6 +1631,31 @@ function QuoteWorkspace({
       notify(err);
     } finally {
       setCreating(false);
+    }
+  };
+  const createRevision = async () => {
+    if (!quote?.id) return;
+    const next = Number(quote.revision || 0) + 1;
+    const reason = prompt(
+      `Create revision ${next} of ${quote.number}?\n\nRevision ${quote.revision || 0} is kept read-only in the revision history. Reason for the revision (optional):`,
+      "",
+    );
+    if (reason === null) return;
+    await action("revision", { reason });
+  };
+  const cloneThis = async (revision?: number | null) => {
+    if (!quote?.id) return;
+    const label = revision != null ? `${quote.number} revision ${revision}` : quote.number;
+    if (!confirm(`Clone ${label} into a new draft quotation?`)) return;
+    try {
+      await persist();
+      const d = await cloneQuotation(quote.id, revision);
+      notify(`Cloned ${label} as ${d.number}`);
+      setViewRevision(null);
+      setTab("Customer & Project");
+      onCreated(d.id);
+    } catch (e) {
+      notify(e instanceof Error ? e.message : "Unable to clone quotation");
     }
   };
   const action = async (action: string, extra: R = {}) => {
@@ -1844,7 +1902,7 @@ function QuoteWorkspace({
     "Accepted",
     "Rejected",
     "Converted to Project",
-  ].includes(quote.status);
+  ].includes(quote.status) || !!quote.historical;
   const workflowSteps = [
       "Customer & Project",
       "Floors, Rooms & Items",
@@ -1877,6 +1935,7 @@ function QuoteWorkspace({
         <div>
           <small>
             {quote.number} · REV {quote.revision || 0}
+            {quote.historical ? ` (read-only · current is REV ${quote.current_revision || 0})` : ""}
           </small>
           <h1>{snap.details?.title || quote.title}</h1>
           <span>
@@ -1989,8 +2048,29 @@ function QuoteWorkspace({
             </button>
           )}
           {!locked && <button onClick={persist}>Save draft</button>}
-          <button onClick={() => window.location.href = `/quotations/${quote.id}/revisions`}>More actions</button>
-          {quote.status === "Draft" && (
+          <button onClick={() => setTab("Revisions")} title="Revision history, earlier revisions and activity">
+            🕘 Revisions
+          </button>
+          {quote.historical ? (
+            <>
+              <button className="primary" onClick={() => setViewRevision(null)}>
+                ← Back to current (REV {quote.current_revision || 0})
+              </button>
+              <button onClick={() => cloneThis(quote.revision)} title="Copy this revision into a new draft quotation">
+                ⧉ Clone this revision
+              </button>
+            </>
+          ) : (
+          <>
+          <button onClick={() => cloneThis()} title="Copy this quotation into a new draft quotation with its own number">
+            ⧉ Clone
+          </button>
+          {quote.status !== "Converted to Project" && (
+            <button onClick={createRevision} title="Keep this version read-only and continue as the next revision">
+              ＋ New revision (REV {Number(quote.revision || 0) + 1})
+            </button>
+          )}
+          {["Draft", "Revised", "Revision Required"].includes(quote.status) && (
             <button onClick={() => action("submit-review")}>
               Submit review
             </button>
@@ -1999,15 +2079,6 @@ function QuoteWorkspace({
             <button className="primary" onClick={() => action("send")}>
               Send quote
             </button>
-          )}
-          {[
-            "Sent",
-            "Viewed",
-            "Negotiation",
-            "Revision Required",
-            "Rejected",
-          ].includes(quote.status) && (
-            <button onClick={() => action("revision")}>Create revision</button>
           )}
           {["admin", "crm", "sales"].includes(role) &&
             ["Sent", "Viewed", "Negotiation", "Revised"].includes(
@@ -2112,8 +2183,17 @@ function QuoteWorkspace({
               🗑 Delete quotation
             </button>
           )}
+          </>
+          )}
         </div>
       </header>
+      {quote.historical && (
+        <div className="qhistorical">
+          You are viewing <b>revision {quote.revision}</b> of {quote.number}
+          {quote.revision_saved_at ? `, saved ${new Date(quote.revision_saved_at).toLocaleString("en-IN")}` : ""}. It is
+          read-only. The current version is revision {quote.current_revision || 0}.
+        </div>
+      )}
       <nav className="qstepwizardnav">
         {workflowSteps.map((x, index) => {
           const isCurrent = tab === x;
@@ -2340,7 +2420,17 @@ function QuoteWorkspace({
             />
           </>
         ) : tab === "Revisions" ? (
-          <Activity rows={activity} revisions={revisions} />
+          <Activity
+            rows={activity}
+            revisions={revisions}
+            current={quote.historical ? quote.current_revision : quote.revision}
+            viewing={quote.historical ? quote.revision : null}
+            onView={(rev: number | null) => {
+              setViewRevision(rev);
+              setTab("Preview & Send");
+            }}
+            onClone={(rev: number) => cloneThis(rev)}
+          />
         ) : (
           <Files rows={files} />
         )}
@@ -7835,18 +7925,34 @@ function quotePdfFormat(snap: R) {
   return "detailed";
 }
 
-function Activity({ rows, revisions }: R) {
+function Activity({ rows, revisions, current, viewing, onView, onClone }: R) {
+  const currentRev = Number(current || 0);
   return (
     <div className="qactivity">
       <section className="qcard">
         <h2>Revision history</h2>
-        {revisions.map((r: R) => (
-          <article key={r.id}>
-            <b>Revision {r.revision}</b>
-            <span>{new Date(r.created_at).toLocaleString("en-IN")}</span>
-            <em>{r.pdf_key ? "Permanent PDF saved" : "Snapshot saved"}</em>
-          </article>
-        ))}
+        {!revisions.length && <p className="qmuted">No revisions saved yet.</p>}
+        {revisions.map((r: R) => {
+          const rev = Number(r.revision || 0),
+            isCurrent = rev === currentRev;
+          return (
+            <article key={r.id} className={`qrevrow ${viewing === rev ? "viewing" : ""}`}>
+              <b>
+                REV {rev} {isCurrent && <small className="qrevcurrent">Current</small>}
+              </b>
+              <span>{new Date(r.created_at).toLocaleString("en-IN")}</span>
+              <em>{isCurrent ? "Editable version" : r.pdf_key ? "Read-only · permanent PDF saved" : "Read-only snapshot"}</em>
+              <span className="qrevactions">
+                <button type="button" onClick={() => onView?.(isCurrent ? null : rev)}>
+                  {isCurrent ? "Open" : "View"}
+                </button>
+                <button type="button" onClick={() => onClone?.(rev)} title="Copy this revision into a new draft quotation">
+                  ⧉ Clone
+                </button>
+              </span>
+            </article>
+          );
+        })}
       </section>
       <section className="qcard">
         <h2>Activity timeline</h2>
