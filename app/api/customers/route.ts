@@ -10,6 +10,20 @@ const log = (u: string, a: string, id: string) =>
     .bind(u, a, "customer", id, t())
     .run();
 
+const PLACEHOLDER_PHONE = "0000000000";
+const clean = (v: unknown) => String(v ?? "").trim();
+/** Returns an error message for bad customer input, or "" when the input is fine. */
+const validateCustomer = (p: R) => {
+  if (!clean(p.name)) return "Customer name is required";
+  const phone = clean(p.phone).replace(/[\s-]/g, "");
+  if (phone && !/^\+?\d{10,13}$/.test(phone)) return "Enter a valid phone number (10 digits, optional country code)";
+  if (clean(p.email) && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(clean(p.email))) return "Enter a valid email address";
+  if (clean(p.gstin) && !/^[0-9]{2}[A-Z0-9]{13}$/i.test(clean(p.gstin))) return "GSTIN must be 15 characters (e.g. 33ABCDE1234F1Z5)";
+  if (clean(p.pan) && !/^[A-Z]{5}[0-9]{4}[A-Z]$/i.test(clean(p.pan))) return "PAN must look like ABCDE1234F";
+  if (clean(p.pincode) && !/^\d{6}$/.test(clean(p.pincode))) return "Pincode must be 6 digits";
+  return "";
+};
+
 export async function GET(req: Request) {
   try {
     const u = await requireUser(["admin", "crm", "sales", "technician", "dealer"]),
@@ -70,13 +84,13 @@ export async function GET(req: Request) {
       const q = url.searchParams.get("q") || "",
         status = url.searchParams.get("status") || "",
         city = url.searchParams.get("city") || "",
-        where = ["c.archived=0", "c.dealer_id=?"],
+        where = [status === "Archived" ? "c.archived=1" : "c.archived=0", "c.dealer_id=?"],
         args: unknown[] = [u.id];
       if (q) {
         where.push("(c.customer_code LIKE ? OR c.name LIKE ? OR c.display_name LIKE ? OR c.phone LIKE ? OR c.whatsapp LIKE ? OR c.email LIKE ? OR c.gstin LIKE ?)");
         for (let i = 0; i < 7; i++) args.push(`%${q}%`);
       }
-      if (status) {
+      if (status && status !== "Archived") {
         where.push("c.status=?");
         args.push(status);
       }
@@ -113,7 +127,7 @@ export async function GET(req: Request) {
             (SELECT COALESCE(json_agg(_q), '[]') FROM (SELECT q.*, s.name as site_name FROM quotations q LEFT JOIN customer_sites s ON s.id=q.site_id WHERE q.customer_id=$1 ORDER BY q.created_at DESC) _q) as quotes,
             (SELECT COALESCE(json_agg(_i), '[]') FROM (SELECT i.*, COALESCE((SELECT SUM(p.amount) FROM invoice_payments p WHERE p.invoice_id=i.id),0) as paid FROM tax_invoices i WHERE i.customer_id=$1 ORDER BY i.invoice_date DESC) _i) as invoices,
             (SELECT COALESCE(json_agg(_p), '[]') FROM (SELECT p.*, s.name as site_name, u.name as manager_name FROM projects p LEFT JOIN customer_sites s ON s.id=p.site_id LEFT JOIN users u ON u.id=p.manager_id WHERE p.customer_id=$1 AND p.archived=0 ORDER BY p.updated_at DESC) _p) as projects,
-            (SELECT COALESCE(json_agg(_pm), '[]') FROM (SELECT p.* FROM payments p JOIN projects pr ON pr.id=p.project_id WHERE pr.customer_id=$1 AND p.archived=0 ORDER BY p.date DESC) _pm) as payments,
+            (SELECT COALESCE(json_agg(_pm), '[]') FROM (SELECT p.id, p.date, p.amount, p.mode, p.reference, p.notes, 'Project payment' as kind FROM payments p WHERE p.archived=0 AND (p.project_id IN (SELECT id FROM projects WHERE customer_id=$1) OR p.quotation_id IN (SELECT id FROM quotations WHERE customer_id=$1)) UNION ALL SELECT ip.id, ip.date, ip.amount, ip.mode, ip.reference, ip.notes, 'Invoice ' || COALESCE(i.number, 'draft') as kind FROM invoice_payments ip JOIN tax_invoices i ON i.id=ip.invoice_id WHERE i.customer_id=$1 ORDER BY date DESC) _pm) as payments,
             (SELECT COALESCE(json_agg(_w), '[]') FROM (SELECT w.*, s.name as site_name FROM warranties w LEFT JOIN customer_sites s ON s.id=w.site_id WHERE w.customer_id=$1) _w) as warranties,
             (SELECT COALESCE(json_agg(_st), '[]') FROM (SELECT st.*, s.name as site_name, u.name as assigned_name FROM service_tickets st LEFT JOIN customer_sites s ON s.id=st.site_id LEFT JOIN users u ON u.id=st.assigned_to WHERE st.customer_id=$1 AND st.archived=0) _st) as service,
             (SELECT COALESCE(json_agg(_amc), '[]') FROM (SELECT * FROM amc_contracts WHERE customer_id=$1) _amc) as amc,
@@ -213,7 +227,7 @@ export async function GET(req: Request) {
           "SELECT p.*,s.name site_name,u.name manager_name FROM projects p LEFT JOIN customer_sites s ON s.id=p.site_id LEFT JOIN users u ON u.id=p.manager_id WHERE p.customer_id=? AND p.archived=0 ORDER BY p.updated_at DESC",
         ),
         q(
-          "SELECT p.* FROM payments p JOIN projects pr ON pr.id=p.project_id WHERE pr.customer_id=? AND p.archived=0 ORDER BY p.date DESC",
+          "SELECT p.id,p.date,p.amount,p.mode,p.reference,p.notes,'Project payment' kind FROM payments p WHERE p.archived=0 AND (p.project_id IN (SELECT id FROM projects WHERE customer_id=?) OR p.quotation_id IN (SELECT id FROM quotations WHERE customer_id=?)) UNION ALL SELECT ip.id,ip.date,ip.amount,ip.mode,ip.reference,ip.notes,'Invoice '||COALESCE(i.number,'draft') kind FROM invoice_payments ip JOIN tax_invoices i ON i.id=ip.invoice_id WHERE i.customer_id=? ORDER BY date DESC",
         ),
         q(
           "SELECT w.*,s.name site_name FROM warranties w LEFT JOIN customer_sites s ON s.id=w.site_id WHERE w.customer_id=?",
@@ -297,7 +311,7 @@ export async function GET(req: Request) {
       status = url.searchParams.get("status") || "",
       city = url.searchParams.get("city") || "",
       assigned = url.searchParams.get("assigned") || "",
-      where = ["c.archived=0"],
+      where = [status === "Archived" ? "c.archived=1" : "c.archived=0"],
       args: unknown[] = [];
     if (assigned) {
       where.push("c.assigned_to=?");
@@ -309,7 +323,7 @@ export async function GET(req: Request) {
       );
       for (let i = 0; i < 7; i++) args.push(`%${q}%`);
     }
-    if (status) {
+    if (status && status !== "Archived") {
       where.push("c.status=?");
       args.push(status);
     }
@@ -319,7 +333,7 @@ export async function GET(req: Request) {
     }
     const rows = (
       await env.DB.prepare(
-        `SELECT c.*,u.name assigned_name,(SELECT COUNT(*) FROM customer_sites s WHERE s.customer_id=c.id AND s.archived=0)site_count,(SELECT COALESCE(SUM(i.grand_total),0) FROM tax_invoices i WHERE i.customer_id=c.id AND i.status NOT IN('Draft','Cancelled'))invoiced,(SELECT COALESCE(SUM(p.amount),0)FROM invoice_payments p JOIN tax_invoices i ON i.id=p.invoice_id WHERE i.customer_id=c.id)received FROM customers c LEFT JOIN users u ON u.id=c.assigned_to WHERE ${where.join(" AND ")} ORDER BY c.created_at DESC LIMIT 500`,
+        `SELECT c.*,u.name assigned_name,(SELECT COUNT(*) FROM customer_sites s WHERE s.customer_id=c.id AND s.archived=0)site_count,(SELECT COUNT(*) FROM projects pr WHERE pr.customer_id=c.id AND pr.archived=0)project_count,(SELECT COALESCE(SUM(i.grand_total),0) FROM tax_invoices i WHERE i.customer_id=c.id AND i.status NOT IN('Draft','Cancelled'))invoiced,(SELECT COALESCE(SUM(p.amount),0)FROM invoice_payments p JOIN tax_invoices i ON i.id=p.invoice_id WHERE i.customer_id=c.id)received FROM customers c LEFT JOIN users u ON u.id=c.assigned_to WHERE ${where.join(" AND ")} ORDER BY c.created_at DESC LIMIT 500`,
       )
         .bind(...args)
         .all<R>()
@@ -352,20 +366,23 @@ export async function POST(req: Request) {
   try {
     const u = await requireUser(["admin", "crm", "sales", "dealer"]),
       p = (await req.json()) as R;
-    const phone = p.phone?.trim() || "0000000000";
-    if (!p.name?.trim())
-      return Response.json(
-        { error: "Customer name is required" },
-        { status: 400 },
-      );
+    // phone is NOT NULL in the database, so an unknown phone is stored as a
+    // placeholder. The placeholder must never count as a duplicate match.
+    const givenPhone = clean(p.phone);
+    const phone = givenPhone || PLACEHOLDER_PHONE;
+    const invalid = validateCustomer(p);
+    if (invalid) return Response.json({ error: invalid }, { status: 400 });
+    p.name = clean(p.name);
+    if (p.gstin) p.gstin = clean(p.gstin).toUpperCase();
+    if (p.pan) p.pan = clean(p.pan).toUpperCase();
 
     // -------------------------------------------------------------
     // DEALER CUSTOMER CREATION -> dealer_customers
     // -------------------------------------------------------------
     if (u.role === "dealer") {
       const dup = await env.DB.prepare(
-        "SELECT id,customer_code,name,phone,email,gstin FROM dealer_customers WHERE archived=0 AND dealer_id=? AND (phone=? OR (?!='' AND email=?) OR (?!='' AND gstin=?) OR lower(name)=lower(?)) LIMIT 5"
-      ).bind(u.id, phone, p.email || "", p.email || "", p.gstin || "", p.gstin || "", p.name).all();
+        "SELECT id,customer_code,name,phone,email,gstin FROM dealer_customers WHERE archived=0 AND dealer_id=? AND ((?!='' AND phone=?) OR (?!='' AND email=?) OR (?!='' AND gstin=?) OR lower(name)=lower(?)) LIMIT 5"
+      ).bind(u.id, givenPhone, givenPhone, p.email || "", p.email || "", p.gstin || "", p.gstin || "", p.name).all();
 
       if (dup.results.length && !p.allowDuplicate)
         return Response.json(
@@ -431,7 +448,7 @@ export async function POST(req: Request) {
         name: p.name,
         display_name: p.displayName || p.name,
         primary_contact: p.primaryContact || p.name,
-        phone: p.phone,
+        phone,
         whatsapp: p.whatsapp || null,
         email: p.email || null,
         alternate_phone: p.alternatePhone || null,
@@ -466,10 +483,11 @@ export async function POST(req: Request) {
     // TECHOMIE'S PRIMARY CUSTOMER CREATION -> customers table
     // -------------------------------------------------------------
     const dup = await env.DB.prepare(
-      "SELECT id,customer_code,name,phone,email,gstin FROM customers WHERE archived=0 AND(phone=? OR (?!='' AND email=?)OR(?!='' AND gstin=?)OR lower(name)=lower(?))LIMIT 5",
+      "SELECT id,customer_code,name,phone,email,gstin FROM customers WHERE archived=0 AND((?!='' AND phone=?) OR (?!='' AND email=?)OR(?!='' AND gstin=?)OR lower(name)=lower(?))LIMIT 5",
     )
       .bind(
-        phone,
+        givenPhone,
+        givenPhone,
         p.email || "",
         p.email || "",
         p.gstin || "",
@@ -527,7 +545,7 @@ export async function POST(req: Request) {
               row!.id,
               p.primaryContact,
               p.primaryDesignation || null,
-              p.phone,
+              phone,
               p.whatsapp || null,
               p.email || null,
               now,
@@ -546,7 +564,7 @@ export async function POST(req: Request) {
       name: p.name,
       display_name: p.displayName || p.name,
       primary_contact: p.primaryContact || p.name,
-      phone: p.phone,
+      phone,
       whatsapp: p.whatsapp || null,
       email: p.email || null,
       alternate_phone: p.alternatePhone || null,
@@ -580,7 +598,7 @@ export async function POST(req: Request) {
               customer_id: row!.id,
               name: p.primaryContact,
               designation: p.primaryDesignation || null,
-              phone: p.phone,
+              phone,
               whatsapp: p.whatsapp || null,
               email: p.email || null,
               primary_contact: 1,
@@ -683,15 +701,23 @@ export async function PATCH(req: Request) {
       }
 
       if (action === "contact") {
+        if (!clean(p.name) || !clean(p.phone))
+          return Response.json({ error: "Contact name and phone are required" }, { status: 400 });
         await env.DB.prepare(
           "INSERT INTO dealer_customer_contacts(id, customer_id, dealer_id, name, designation, phone, whatsapp, email, primary_contact, notes, active, created_at, updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,1,?,?)"
         ).bind(crypto.randomUUID(), id, u.id, p.name, p.designation || null, p.phone, p.whatsapp || null, p.email || null, p.primary ? 1 : 0, p.notes || null, now, now).run();
         return Response.json({ ok: true });
       }
 
+      if (action === "contactRemove") {
+        await env.DB.prepare("UPDATE dealer_customer_contacts SET active=0, updated_at=? WHERE id=? AND customer_id=? AND dealer_id=?").bind(now, p.contactId, id, u.id).run();
+        return Response.json({ ok: true });
+      }
+
       if (action === "note") {
+        if (!clean(p.content)) return Response.json({ error: "Note cannot be empty" }, { status: 400 });
         await env.DB.prepare(
-          "INSERT INTO dealer_customer_notes(id, customer_id, dealer_id, site_id, content, private, created_by, created_at, updated_at) VALUES (?,?,?,?,1,?,?,?)"
+          "INSERT INTO dealer_customer_notes(id, customer_id, dealer_id, site_id, content, private, created_by, created_at, updated_at) VALUES (?,?,?,?,?,1,?,?,?)"
         ).bind(crypto.randomUUID(), id, u.id, p.siteId || null, p.content, u.id, now, now).run();
         return Response.json({ ok: true });
       }
@@ -702,10 +728,12 @@ export async function PATCH(req: Request) {
       }
 
       // Default update
+      const invalid = validateCustomer(p);
+      if (invalid) return Response.json({ error: invalid }, { status: 400 });
       await env.DB.prepare(
         "UPDATE dealer_customers SET customer_type=?, name=?, display_name=?, primary_contact=?, phone=?, whatsapp=?, email=?, alternate_phone=?, gstin=?, pan=?, billing_address=?, city=?, state=?, pincode=?, country=?, status=?, notes=?, tags=?, updated_at=? WHERE id=? AND dealer_id=?"
       ).bind(
-        p.customerType || "Individual", p.name, p.displayName || p.name, p.primaryContact || p.name, p.phone,
+        p.customerType || "Individual", clean(p.name), clean(p.displayName) || clean(p.name), clean(p.primaryContact) || clean(p.name), clean(p.phone) || PLACEHOLDER_PHONE,
         p.whatsapp || null, p.email || null, p.alternatePhone || null, p.gstin || null, p.pan || null,
         p.billingAddress || null, p.city || null, p.state || "Tamil Nadu", p.pincode || null, p.country || "India",
         p.status || "Prospect", p.notes || null, JSON.stringify(p.tags || []), now, id, u.id
@@ -717,6 +745,10 @@ export async function PATCH(req: Request) {
     // TECHOMIE'S PRIMARY CUSTOMER PATCH -> customers table
     // -------------------------------------------------------------
     if (action === "contact") {
+      if (!clean(p.name) || !clean(p.phone))
+        return Response.json({ error: "Contact name and phone are required" }, { status: 400 });
+      if (p.primary)
+        await env.DB.prepare("UPDATE customer_contacts SET primary_contact=0 WHERE customer_id=?").bind(id).run();
       await env.DB.prepare(
         "INSERT INTO customer_contacts(id,customer_id,name,designation,phone,whatsapp,email,primary_contact,notes,active,created_at,updated_at)VALUES(?,?,?,?,?,?,?,?,?,1,?,?)",
       )
@@ -806,7 +838,15 @@ export async function PATCH(req: Request) {
       await log(u.id, "customer_contact_updated", String(id));
       return Response.json({ ok: true });
     }
+    if (action === "contactRemove") {
+      await env.DB.prepare("UPDATE customer_contacts SET active=0,updated_at=? WHERE id=? AND customer_id=?")
+        .bind(now, p.contactId, id)
+        .run();
+      await log(u.id, "customer_contact_removed", String(id));
+      return Response.json({ ok: true });
+    }
     if (action === "note") {
+      if (!clean(p.content)) return Response.json({ error: "Note cannot be empty" }, { status: 400 });
       await env.DB.prepare(
         "INSERT INTO customer_notes(id,customer_id,site_id,content,private,created_by,created_at,updated_at)VALUES(?,?,?,?,1,?,?,?)",
       )
@@ -834,12 +874,21 @@ export async function PATCH(req: Request) {
       await log(u.id, "customer_archived", String(id));
       return Response.json({ ok: true });
     }
+    if (action === "restore") {
+      if (u.role !== "admin")
+        return Response.json({ error: "Admin only" }, { status: 403 });
+      await env.DB.prepare("UPDATE customers SET archived=0,status='Active' WHERE id=?")
+        .bind(id)
+        .run();
+      await log(u.id, "customer_restored", String(id));
+      return Response.json({ ok: true });
+    }
     if (action === "merge") {
       if (u.role !== "admin")
         return Response.json({ error: "Admin only" }, { status: 403 });
       const source = Number(p.sourceId),
         target = id;
-      if (source === target)
+      if (!source || source === target)
         return Response.json(
           { error: "Choose two different customers" },
           { status: 400 },
@@ -847,11 +896,15 @@ export async function PATCH(req: Request) {
       for (const table of [
         "leads",
         "customer_sites",
+        "customer_contacts",
+        "customer_notes",
+        "quotations",
         "projects",
         "tax_invoices",
         "warranties",
         "service_tickets",
         "amc_contracts",
+        "expenses",
       ])
         await env.DB.prepare(
           `UPDATE ${table} SET customer_id=? WHERE customer_id=?`,
@@ -863,30 +916,37 @@ export async function PATCH(req: Request) {
       )
         .bind(`\nMerged into customer ${target}`, source)
         .run();
+      await env.DB.prepare("UPDATE attachments SET entity_id=? WHERE entity_type='customer' AND entity_id=?")
+        .bind(String(target), String(source))
+        .run();
       await log(u.id, "customer_merged", String(target));
       return Response.json({ ok: true });
     }
+    const invalid = validateCustomer(p);
+    if (invalid) return Response.json({ error: invalid }, { status: 400 });
+    const existing = await env.DB.prepare("SELECT id,assigned_to FROM customers WHERE id=?").bind(id).first<R>();
+    if (!existing) return Response.json({ error: "Customer not found" }, { status: 404 });
     await env.DB.prepare(
       "UPDATE customers SET customer_type=?,name=?,display_name=?,primary_contact=?,phone=?,whatsapp=?,email=?,alternate_phone=?,gstin=?,pan=?,billing_address=?,city=?,state=?,pincode=?,country=?,lead_source=?,assigned_to=?,status=?,notes=?,tags=? WHERE id=?",
     )
       .bind(
-        p.customerType,
-        p.name,
-        p.displayName,
-        p.primaryContact,
-        p.phone,
+        p.customerType || "Individual",
+        clean(p.name),
+        clean(p.displayName) || clean(p.name),
+        clean(p.primaryContact) || clean(p.name),
+        clean(p.phone) || PLACEHOLDER_PHONE,
         p.whatsapp || null,
         p.email || null,
         p.alternatePhone || null,
-        p.gstin || null,
-        p.pan || null,
+        clean(p.gstin).toUpperCase() || null,
+        clean(p.pan).toUpperCase() || null,
         p.billingAddress || null,
         p.city || null,
         p.state || "Tamil Nadu",
         p.pincode || null,
         p.country || "India",
         p.leadSource || null,
-        p.assignedTo || u.id,
+        p.assignedTo || existing.assigned_to || u.id,
         p.status || "Active",
         p.notes || null,
         JSON.stringify(p.tags || []),
@@ -942,6 +1002,19 @@ export async function DELETE(req: Request) {
       return Response.json({ ok: true });
     }
 
+    const linked = await env.DB.prepare(
+      "SELECT (SELECT COUNT(*) FROM quotations WHERE customer_id=?) quotations,(SELECT COUNT(*) FROM tax_invoices WHERE customer_id=?) invoices,(SELECT COUNT(*) FROM projects WHERE customer_id=?) projects,(SELECT COUNT(*) FROM leads WHERE customer_id=?) leads,(SELECT COUNT(*) FROM service_tickets WHERE customer_id=?) service_tickets,(SELECT COUNT(*) FROM warranties WHERE customer_id=?) warranties,(SELECT COUNT(*) FROM amc_contracts WHERE customer_id=?) amc_contracts",
+    )
+      .bind(id, id, id, id, id, id, id)
+      .first<R>();
+    const blockers = Object.entries(linked || {})
+      .filter(([, n]) => Number(n) > 0)
+      .map(([k, n]) => `${n} ${k.replace(/_/g, " ")}`);
+    if (blockers.length)
+      return Response.json(
+        { error: `This customer has ${blockers.join(", ")}. Archive the customer instead so those records keep their history.` },
+        { status: 409 },
+      );
     await env.DB.batch([
       env.DB.prepare("DELETE FROM customer_contacts WHERE customer_id=?").bind(id),
       env.DB.prepare("DELETE FROM customer_notes WHERE customer_id=?").bind(id),

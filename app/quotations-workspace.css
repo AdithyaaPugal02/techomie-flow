@@ -1715,10 +1715,29 @@
     min-width: 100%;
   }
   .newquotecard {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
+    padding: 16px;
   }
   .newquotecard .wide {
     grid-column: auto;
+  }
+  /* keep the New Quotation page inside a phone screen */
+  .newquote {
+    min-width: 0;
+    max-width: 100vw;
+    overflow-x: hidden;
+  }
+  .newquote > header {
+    flex-wrap: wrap;
+    gap: 10px;
+  }
+  .newquote > header > div {
+    min-width: 0;
+    flex: 1 1 220px;
+  }
+  .newquote h1 {
+    font-size: 24px;
+    overflow-wrap: anywhere;
   }
   .milestone {
     grid-template-columns: 1fr 60px;
