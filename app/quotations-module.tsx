@@ -2116,9 +2116,26 @@ function QuoteWorkspace({
                 const d = await r.json();
                 if (!r.ok) return notify(d.error);
                 await action("converted", { projectId: d.project.id });
+                notify(`Project ${d.project.id} created. Opening it…`);
+                window.location.href = `/?module=Projects&id=${encodeURIComponent(d.project.id)}`;
+              }}
+              title="Site confirmed: create the execution project with tasks, team, materials and expense tracking"
+            >
+              🏗 Convert to project
+            </button>
+          )}
+          {["admin", "crm", "sales", "technician"].includes(role) && quote.status === "Converted to Project" && (
+            <button
+              className="primary"
+              onClick={async () => {
+                const r = await fetch(`/api/projects?quotationId=${encodeURIComponent(quote.id)}`);
+                const d = await r.json().catch(() => ({}));
+                const id = d.projects?.[0]?.id;
+                if (!id) return notify(d.error || "Linked project not found");
+                window.location.href = `/?module=Projects&id=${encodeURIComponent(id)}`;
               }}
             >
-              Convert to project
+              🏗 Open project
             </button>
           )}
           {["admin", "crm", "sales"].includes(role) && quote?.id && (
@@ -2140,7 +2157,7 @@ function QuoteWorkspace({
                 window.location.href = `/?module=Invoices&create=1&quoteId=${encodeURIComponent(quote.id)}`;
               }}
             >
-              🧾 Create invoice
+              🧾 {["Accepted", "Converted to Project"].includes(quote.status) ? "Convert to invoice" : "Create invoice"}
             </button>
           )}
           {quote?.id && (

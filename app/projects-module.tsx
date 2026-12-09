@@ -187,12 +187,21 @@ export default function ProjectsModule({
     load();
   }, [filter]);
 
-  const open = async (id: string) => {
+  // Open a project straight from a link such as /?module=Projects&id=PRJ-2026-001
+  // (used by "Convert to project" on a quotation).
+  useEffect(() => {
+    const linked = initialFilter.id || new URLSearchParams(window.location.search).get("id");
+    if (linked && String(linked).startsWith("PRJ-")) open(String(linked));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const open = async (id: string, keepTab = false) => {
     const r = await fetch(`/api/projects?id=${id}`);
     const d = await r.json();
     if (r.ok) {
       setDetail(d);
-      setTab("Overview");
+      // Stay on the current tab after an update (e.g. a task status change).
+      if (!keepTab) setTab("Overview");
     } else {
       setMsg(d.error || "Failed to open project");
     }
@@ -234,7 +243,7 @@ export default function ProjectsModule({
     const d = await r.json();
     if (!r.ok) return setMsg(d.error || "Update failed");
     setMsg("Project updated successfully");
-    open(detail.project.id);
+    open(detail.project.id, true);
     load();
   };
 
@@ -251,7 +260,7 @@ export default function ProjectsModule({
     const d = await r.json();
     if (!r.ok) return setMsg(d.error || "Upload failed");
     setMsg("File uploaded successfully");
-    open(detail.project.id);
+    open(detail.project.id, true);
   };
 
   const deleteProject = async (id: string) => {
@@ -471,6 +480,14 @@ export default function ProjectsModule({
                 <>
                   <span>
                     <b>{money(p.value)}</b>
+                    {role === "admin" && p.profit !== undefined && (
+                      <small
+                        className={`listprofit ${Number(p.profit) >= 0 ? "pos" : "neg"}`}
+                        title={`Admin only. Total expense ${money(p.total_expense)}`}
+                      >
+                        Profit {money(p.profit)} ({p.margin}%)
+                      </small>
+                    )}
                   </span>
                   <span>
                     <b className="receivedval">{money(p.received)}</b>
@@ -564,6 +581,7 @@ export default function ProjectsModule({
             deleteProject={deleteProject}
             navigate={onNavigate}
             users={options.users || []}
+            refresh={() => open(detail.project.id, true)}
           />
         </>
       )}
@@ -945,6 +963,7 @@ function ProjectDetail({
   deleteProject,
   navigate,
   users,
+  refresh,
 }: {
   d: R;
   role: string;
@@ -956,6 +975,7 @@ function ProjectDetail({
   deleteProject: (id: string) => void;
   navigate: (x: string) => void;
   users: R[];
+  refresh: () => void;
 }) {
   const p = d.project;
   const admin = role === "admin";
@@ -1090,7 +1110,7 @@ function ProjectDetail({
         <button onClick={() => setModal("handover")}>🤝 Complete handover</button>
         <button onClick={() => navigate("Invoices")}>🧾 View invoices</button>
         {admin && (
-          <button onClick={() => navigate("Expenses")}>💰 Add expense</button>
+          <button onClick={() => setTab("Expenses")}>💰 Expenses &amp; profit</button>
         )}
         {admin && (
           <button
@@ -1204,6 +1224,25 @@ function ProjectDetail({
                   <span>Start: {p.planned_start || "Not set"}</span>
                 </div>
               </div>
+
+              {admin && d.financials && (
+                <button
+                  type="button"
+                  className={`kpicard profitkpi ${d.financials.profit >= 0 ? "pos" : "neg"}`}
+                  onClick={() => setTab("Expenses")}
+                  title="Admin only. Open Expenses & profit"
+                >
+                  <div className="kpi-head">
+                    <small>PROFIT (ADMIN)</small>
+                    <span className="kpi-badge">{d.financials.margin}%</span>
+                  </div>
+                  <b>{money(d.financials.profit)}</b>
+                  <div className="kpi-sub">
+                    <span>Revenue {money(d.financials.revenue)}</span>
+                    <span>Expense {money(d.financials.totalExpense)}</span>
+                  </div>
+                </button>
+              )}
             </div>
 
             {/* Visual Stage Stepper */}
@@ -1339,6 +1378,8 @@ function ProjectDetail({
             act={act}
             upload={upload}
             openModal={setModal}
+            users={users}
+            refresh={refresh}
           />
         )}
       </main>
@@ -1743,6 +1784,8 @@ function ProjectTab({
   act,
   upload,
   openModal,
+  users,
+  refresh,
 }: {
   tab: string;
   d: R;
@@ -1751,8 +1794,11 @@ function ProjectTab({
   act: (x: R) => void;
   upload: (f: File, k?: string) => void;
   openModal: (m: string) => void;
+  users: R[];
+  refresh: () => void;
 }) {
   const p = d.project;
+  const manager = ["admin", "crm", "sales"].includes(role);
 
   // 1. SCOPE AND BOQ
   if (tab === "Scope and Room-wise Items") {
@@ -1879,6 +1925,7 @@ function ProjectTab({
             ＋ Add Checklist Task
           </button>
         </div>
+        <TaskOwners tasks={d.tasks || []} />
         <div className="projectcardslist">
           {(d.tasks || []).map((x: R) => (
             <article key={x.id} className={`taskcard ${x.status === "Completed" ? "completed" : ""}`}>
@@ -1897,9 +1944,37 @@ function ProjectTab({
                 {x.notes && <p className="tasknotes">{x.notes}</p>}
               </div>
               <div className="taskcard-actions">
-                <strong className={`statusbadge status-${String(x.status).toLowerCase().replace(/[^a-z0-9]/g, "-")}`}>
-                  {x.status}
-                </strong>
+                {x.status === "Completed" ? (
+                  <strong className="statusbadge status-completed">Completed</strong>
+                ) : (
+                  <select
+                    className="taskstatusselect"
+                    aria-label="Task status"
+                    value={x.status}
+                    onChange={(e) => act({ action: "updateTask", taskId: x.id, status: e.target.value })}
+                  >
+                    {["To Do", "In Progress", "Blocked"].map((s) => (
+                      <option key={s}>{s}</option>
+                    ))}
+                  </select>
+                )}
+                {manager && x.status !== "Completed" && (
+                  <select
+                    className="taskassignselect"
+                    aria-label="Assigned to"
+                    value={x.assigned_to || ""}
+                    onChange={(e) => act({ action: "updateTask", taskId: x.id, assignedTo: e.target.value })}
+                  >
+                    <option value="">Unassigned</option>
+                    {users
+                      .filter((u: R) => u.role !== "dealer")
+                      .map((u: R) => (
+                        <option key={u.id} value={u.id}>
+                          {u.name}
+                        </option>
+                      ))}
+                  </select>
+                )}
                 {x.status !== "Completed" && (
                   <button
                     className="btn-success-sm"
@@ -2050,22 +2125,7 @@ function ProjectTab({
   // 6. EXPENSES
   if (tab === "Expenses") {
     return admin ? (
-      <div className="tabcontent-wrap">
-        <div className="projectcardslist">
-          {(d.expenses || []).map((x: R) => (
-            <article key={x.id}>
-              <span>
-                <b>{x.category} · {x.vendor || "Direct"}</b>
-                <small>{x.date} · {x.notes || "No notes"}</small>
-              </span>
-              <strong>{money(x.amount + (x.tax || 0))}</strong>
-            </article>
-          ))}
-          {(d.expenses || []).length === 0 && (
-            <div className="projectempty">No expenses logged for this project.</div>
-          )}
-        </div>
-      </div>
+      <ProjectExpenses d={d} refresh={refresh} />
     ) : (
       <p className="restrictedproject">Expense, buying cost and profit data are Admin only.</p>
     );
@@ -2271,6 +2331,250 @@ function ProjectTab({
         ))}
         {(d.activities || []).length === 0 && (
           <div className="projectempty">No activities recorded yet.</div>
+        )}
+      </div>
+    </div>
+  );
+}
+
+// -------------------------------------------------------------
+// TASK OWNERS: who is working on what
+// -------------------------------------------------------------
+function TaskOwners({ tasks }: { tasks: R[] }) {
+  const owners = useMemo(() => {
+    const map = new Map<string, { name: string; open: number; progress: number; blocked: number; done: number }>();
+    for (const t of tasks) {
+      const key = String(t.assigned_to || "none");
+      const row = map.get(key) || { name: t.assigned_name || "Unassigned", open: 0, progress: 0, blocked: 0, done: 0 };
+      if (t.status === "Completed") row.done++;
+      else if (t.status === "In Progress") row.progress++;
+      else if (t.status === "Blocked") row.blocked++;
+      else row.open++;
+      map.set(key, row);
+    }
+    return [...map.values()].sort((a, b) => b.open + b.progress + b.blocked - (a.open + a.progress + a.blocked));
+  }, [tasks]);
+  if (!owners.length) return null;
+  return (
+    <div className="taskowners">
+      {owners.map((o) => (
+        <div key={o.name} className="taskowner">
+          <b>{o.name}</b>
+          <small>
+            {o.open} to do · {o.progress} in progress
+            {o.blocked ? ` · ${o.blocked} blocked` : ""} · {o.done} done
+          </small>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+// -------------------------------------------------------------
+// EXPENSES & PROFIT (Admin only)
+// -------------------------------------------------------------
+const expenseCategories = [
+  "Material purchase",
+  "Labour / installation",
+  "Local travel",
+  "Fuel",
+  "Transport / freight",
+  "Electrician",
+  "Tools & consumables",
+  "Food & accommodation",
+  "Subcontractor",
+  "Other",
+];
+const countedStatuses = ["Approved", "Reimbursement Pending", "Reimbursed"];
+
+function ProjectExpenses({ d, refresh }: { d: R; refresh: () => void }) {
+  const p = d.project;
+  const f: R = d.financials || {};
+  const blank = () => ({
+    date: new Date().toISOString().slice(0, 10),
+    category: "Material purchase",
+    vendor: "",
+    amount: "",
+    tax: "",
+    mode: "UPI",
+    bill_number: "",
+    notes: "",
+  });
+  const [form, setForm] = useState<R>(blank);
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState("");
+  const [showForm, setShowForm] = useState(false);
+
+  const add = async () => {
+    if (!(Number(form.amount) > 0)) return setErr("Enter an amount");
+    setBusy(true);
+    setErr("");
+    try {
+      // Admin-entered project costs are company expenses and count straight away.
+      const r = await fetch("/api/expenses", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          ...form,
+          expense_type: "Company",
+          paid_by: "Company UPI",
+          amount: Number(form.amount),
+          tax: Number(form.tax || 0),
+          project_id: p.id,
+          customer_id: p.customer_id,
+          site_id: p.site_id,
+          description: `${form.category} for ${p.id}`,
+          status: "Submitted",
+        }),
+      });
+      const created = await r.json();
+      if (!r.ok) throw new Error(created.error || "Unable to add expense");
+      const a = await fetch("/api/expenses", {
+        method: "PATCH",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ id: created.expense.id, action: "approve", comment: "Added from project by Admin" }),
+      });
+      if (!a.ok) throw new Error((await a.json()).error || "Expense saved but not approved");
+      setForm(blank());
+      setShowForm(false);
+      refresh();
+    } catch (e: any) {
+      setErr(e?.message || "Unable to add expense");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const field = (k: string, label: string, type = "text") => (
+    <label>
+      <span>{label}</span>
+      <input type={type} value={form[k]} onChange={(e) => setForm({ ...form, [k]: e.target.value })} />
+    </label>
+  );
+
+  return (
+    <div className="tabcontent-wrap projectpl">
+      <section className="plsummary">
+        <div className="plcard">
+          <small>Revenue (ex-GST)</small>
+          <b>{money(f.revenue)}</b>
+          <span>
+            Quoted {money(f.quotedRevenue)}
+            {f.variationRevenue ? ` · variations ${money(f.variationRevenue)}` : ""}
+          </span>
+        </div>
+        <div className="plcard">
+          <small>Material cost</small>
+          <b>{money(f.materialCost)}</b>
+          <span>
+            {f.materialCount
+              ? `${f.materialsWithActualPrice} of ${f.materialCount} items at actual buying price`
+              : "From quotation buying cost"}
+          </span>
+        </div>
+        <div className="plcard">
+          <small>Project expenses</small>
+          <b>{money(f.approvedExpenses)}</b>
+          <span>{f.pendingExpenses ? `${money(f.pendingExpenses)} awaiting approval` : "All claims settled"}</span>
+        </div>
+        <div className="plcard total">
+          <small>Total expense</small>
+          <b>{money(f.totalExpense)}</b>
+          <span>Materials + approved expenses</span>
+        </div>
+        <div className={`plcard profit ${Number(f.profit) >= 0 ? "pos" : "neg"}`}>
+          <small>Total profit</small>
+          <b>{money(f.profit)}</b>
+          <span>
+            {f.margin}% margin · quoted {money(f.plannedProfit)}
+          </span>
+        </div>
+      </section>
+      {Number(f.pendingExpenses) > 0 && (
+        <p className="plnote">
+          If the claims awaiting approval are approved, profit becomes <b>{money(f.projectedProfit)}</b>.
+        </p>
+      )}
+      {f.expensesByCategory && Object.keys(f.expensesByCategory).length > 0 && (
+        <div className="plcategories">
+          {Object.entries(f.expensesByCategory as Record<string, number>)
+            .sort((a, b) => b[1] - a[1])
+            .map(([k, v]) => (
+              <span key={k}>
+                {k} <b>{money(v)}</b>
+              </span>
+            ))}
+        </div>
+      )}
+
+      <div className="tabactionbar">
+        <div>
+          <b>Expenses for this project ({(d.expenses || []).length})</b>
+        </div>
+        <button className="btn-primary" onClick={() => setShowForm((v) => !v)}>
+          {showForm ? "Cancel" : "＋ Add expense"}
+        </button>
+      </div>
+      {showForm && (
+        <div className="plform">
+          {field("date", "Date", "date")}
+          <label>
+            <span>Category</span>
+            <select value={form.category} onChange={(e) => setForm({ ...form, category: e.target.value })}>
+              {expenseCategories.map((c) => (
+                <option key={c}>{c}</option>
+              ))}
+            </select>
+          </label>
+          {field("vendor", "Paid to / vendor")}
+          {field("amount", "Amount (₹)", "number")}
+          {field("tax", "GST on bill (₹)", "number")}
+          <label>
+            <span>Paid by</span>
+            <select value={form.mode} onChange={(e) => setForm({ ...form, mode: e.target.value })}>
+              {["UPI", "Cash", "Bank Transfer", "Card", "Cheque"].map((c) => (
+                <option key={c}>{c}</option>
+              ))}
+            </select>
+          </label>
+          {field("bill_number", "Bill number")}
+          {field("notes", "Notes")}
+          {err && <div className="plerr">{err}</div>}
+          <footer>
+            <button className="btn-primary" disabled={busy} onClick={add}>
+              {busy ? "Saving…" : "Save expense"}
+            </button>
+          </footer>
+        </div>
+      )}
+      <div className="projectcardslist">
+        {(d.expenses || []).map((x: R) => {
+          const counted = countedStatuses.includes(x.status);
+          const value = Number(counted ? (x.approved_amount ?? x.amount) : x.amount) + Number(x.tax || 0);
+          return (
+            <article key={x.id} className={counted ? "" : "expense-notcounted"}>
+              <span>
+                <b>
+                  {x.category} · {x.vendor || "Direct"}
+                </b>
+                <small>
+                  {x.date} · {x.expense_type === "Company" ? "Company" : "Staff claim"} · {x.notes || x.description || "No notes"}
+                </small>
+              </span>
+              <span className="expense-right">
+                <strong>{money(value)}</strong>
+                <em className={`statusbadge status-${String(x.status).toLowerCase().replace(/[^a-z0-9]/g, "-")}`}>
+                  {x.status}
+                  {counted ? "" : " · not counted"}
+                </em>
+              </span>
+            </article>
+          );
+        })}
+        {(d.expenses || []).length === 0 && (
+          <div className="projectempty">
+            No expenses logged for this project yet. Staff claims tagged with this project in Expenses also show here.
+          </div>
         )}
       </div>
     </div>

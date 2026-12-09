@@ -63,6 +63,7 @@ export function initLocalDb(dbPath: string) {
   const addedColumns: Array<[string, string, string]> = [
     ["expenses", "vehicle_mileage", "REAL"],
     ["expenses", "petrol_price", "REAL"],
+    ["project_tasks", "assigned_by", "TEXT"],
   ];
   for (const [table, column, type] of addedColumns) {
     const existing = (db.prepare(`PRAGMA table_info("${table}")`).all() as Array<{ name: string }>).map(c => c.name);
