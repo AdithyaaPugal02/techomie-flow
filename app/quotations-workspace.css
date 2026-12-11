@@ -2270,3 +2270,139 @@
 
 
 
+
+/* ── Quotation line "Edit item" window (QuoteItemEditor) ──
+   Portaled to <body>; sits above the phone bottom tab bar (z-index 900). */
+.qie-back {
+  position: fixed;
+  inset: 0;
+  z-index: 1200;
+  background: rgba(15, 23, 42, 0.45);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+}
+.qie {
+  width: min(760px, 100%);
+  max-height: calc(100vh - 48px);
+  display: flex;
+  flex-direction: column;
+  background: #ffffff;
+  border-radius: 16px;
+  box-shadow: 0 24px 60px rgba(15, 23, 42, 0.28);
+  overflow: hidden;
+  font-size: 14px;
+  color: #101828;
+}
+.qie-head {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 16px 20px;
+  border-bottom: 1px solid #eaecf0;
+}
+.qie-head img {
+  width: 52px;
+  height: 52px;
+  object-fit: contain;
+  border-radius: 10px;
+  border: 1px solid #eaecf0;
+  background: #f9fafb;
+  flex-shrink: 0;
+}
+.qie-head > div { flex: 1; min-width: 0; }
+.qie-head small {
+  display: block;
+  color: #667085;
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+.qie-head h2 { margin: 2px 0 0; font-size: 18px; line-height: 1.2; }
+.qie-head p {
+  margin: 2px 0 0;
+  color: #475467;
+  font-size: 13px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.qie-x {
+  width: 34px;
+  height: 34px;
+  border-radius: 8px;
+  border: 1px solid #d0d5dd;
+  background: #ffffff;
+  font-size: 20px;
+  line-height: 1;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+.qie-body { overflow-y: auto; padding: 4px 20px 16px; }
+.qie-section { padding: 14px 0; border-bottom: 1px solid #f2f4f7; }
+.qie-section:last-child { border-bottom: 0; }
+.qie-section h4 { margin: 0 0 10px; font-size: 14px; color: #1d2939; }
+.qie-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 10px 12px;
+}
+.qie-grid label { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.qie-grid label > span { font-size: 12px; font-weight: 600; color: #475467; }
+.qie-grid .qie-wide { grid-column: 1 / -1; }
+.qie .qie-grid :is(input, select, textarea) {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 8px 10px;
+  border: 1px solid #d0d5dd;
+  border-radius: 8px;
+  font: inherit;
+  font-size: 14px;
+  background: #ffffff;
+}
+.qie .qie-grid :is(input, select, textarea):focus {
+  outline: none;
+  border-color: #3b82f6;
+  box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.15);
+}
+.qie .qie-grid input:disabled { background: #f2f4f7; color: #98a2b3; }
+.qie-grid .qie-check {
+  grid-column: 1 / -1;
+  flex-direction: row;
+  align-items: center;
+  gap: 8px;
+}
+.qie .qie-grid .qie-check input { width: 16px; height: 16px; padding: 0; }
+.qie-admin { color: #059669 !important; }
+.qie-hint { margin: 6px 0 10px; color: #667085; font-size: 13px; }
+.qie .variantgroup { margin-bottom: 12px; }
+.qie-foot {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 20px;
+  border-top: 1px solid #eaecf0;
+  background: #f9fafb;
+}
+.qie-total { margin-left: auto; font-weight: 700; color: #1d2939; }
+.qie-foot button {
+  height: 38px;
+  padding: 0 18px;
+  border-radius: 8px;
+  border: 1px solid #d0d5dd;
+  background: #ffffff;
+  font-weight: 600;
+  cursor: pointer;
+}
+.qie-foot button.primary { background: #1d4ed8; border-color: #1d4ed8; color: #ffffff; }
+.qie-foot .qie-remove { color: #b42318; border-color: #fda29b; background: #fef3f2; }
+@media (max-width: 640px) {
+  .qie-back { padding: 0; align-items: flex-end; }
+  .qie { border-radius: 16px 16px 0 0; max-height: 92vh; }
+  .qie-grid { grid-template-columns: 1fr 1fr; }
+  .qie-foot { flex-wrap: wrap; padding-bottom: calc(12px + env(safe-area-inset-bottom, 0px)); }
+  .qie-total { flex-basis: 100%; margin-left: 0; text-align: right; order: -1; }
+  .qie-foot button { flex: 1; }
+}
