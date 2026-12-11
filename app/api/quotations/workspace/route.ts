@@ -6,6 +6,7 @@ import {
   getDealerDiscountConfig,
   sanitizeTextForCustomerAndDealer,
 } from "../../../../lib/dealer-pricing";
+import { additionalDiscountAmount } from "../../../../lib/quote-discount";
 
 type R = Record<string, any>;
 const now = () => new Date().toISOString();
@@ -365,6 +366,12 @@ export async function PATCH(req: Request) {
           if (dealership) snapshot.company = { ...snapshot.company, ...dealership };
         }
 
+        // Additional (quotation-level) discount: off the taxable value, GST reduced pro rata.
+        const extraDiscount = additionalDiscountAmount(snapshot, customerTaxable);
+        if (extraDiscount > 0) {
+          calculatedGrandTotal *= 1 - extraDiscount / customerTaxable;
+          customerTaxable -= extraDiscount;
+        }
         const total = Math.round(calculatedGrandTotal),
           dealerCostWithGst = Math.round((dealerCostEx + dealerGst) * 100) / 100,
           dealerProfit = Math.round((customerTaxable - dealerCostEx) * 100) / 100,
