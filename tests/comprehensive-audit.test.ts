@@ -56,7 +56,7 @@ const sample32Lines = [
   { description: "Noviq Door/Window sensor", quantity: 5, rate: 1935.22, discountRate: 15, gstRate: 18 },
   { description: "Noviq Outdoor Siren", quantity: 2, rate: 5175.00, discountRate: 15, gstRate: 18 },
   { description: "Noviq WiFi Video Doorbell", quantity: 1, rate: 7929.00, discountRate: 15, gstRate: 18 },
-  { description: "Noviq AUTOZON ARM", quantity: 1, rate: 80000.00, discountRate: 40, gstRate: 18 },
+  { description: "AUTOZON ARM", quantity: 1, rate: 80000.00, discountRate: 40, gstRate: 18 },
   { description: "Noviq Touch 4 Switch", quantity: 1, rate: 10500.00, discountRate: 15, gstRate: 18 },
   { description: "Noviq Touch 8 Switch", quantity: 1, rate: 15285.00, discountRate: 15, gstRate: 18 },
   { description: "Noviq Touch 6 Switch 2 Fan", quantity: 1, rate: 18210.00, discountRate: 15, gstRate: 18 },
