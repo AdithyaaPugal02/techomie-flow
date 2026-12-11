@@ -935,7 +935,7 @@ function VisitDrawer({
     if (gate.enabled) {
       items.push({
         cat: "Gate Automation",
-        name: `Noviq AUTOZON ${gate.gateType || "Sliding Gate"} Kit (${gate.dimensions?.weightKg || "800kg"})`,
+        name: `AUTOZON ${gate.gateType || "Sliding Gate"} Kit (${gate.dimensions?.weightKg || "800kg"})`,
         qty: 1,
         desc: `${gate.dimensions?.lengthFt || 16}ft W x ${gate.dimensions?.heightFt || 6}ft H · ${gate.powerAtPillar}`,
       });

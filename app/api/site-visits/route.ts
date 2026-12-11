@@ -291,7 +291,7 @@ export async function POST(req: Request) {
             findProduct(
               (item) => /swing.*kit/i.test(item.name),
               {
-                name: `Noviq AUTOZON Swing Gate Operator Kit (${gate.dimensions?.weightKg || "800kg"} capacity)`,
+                name: `AUTOZON Swing Gate Operator Kit (${gate.dimensions?.weightKg || "800kg"} capacity)`,
                 price: 57200,
                 qty: 1,
                 note: `For ${gate.gateType || "Swing Gate"}, ${gate.dimensions?.lengthFt || 14}ft x ${gate.dimensions?.heightFt || 6}ft`,
@@ -303,7 +303,7 @@ export async function POST(req: Request) {
             findProduct(
               (item) => /dc.*800kg.*kit|sliding.*kit/i.test(item.name),
               {
-                name: `Noviq AUTOZON Sliding Gate DC Motor Kit (${gate.dimensions?.weightKg || "800kg"})`,
+                name: `AUTOZON Sliding Gate DC Motor Kit (${gate.dimensions?.weightKg || "800kg"})`,
                 price: 55200,
                 qty: 1,
                 note: `For Sliding Gate, ${gate.dimensions?.lengthFt || 16}ft width x ${gate.dimensions?.heightFt || 6}ft height`,
@@ -317,7 +317,7 @@ export async function POST(req: Request) {
             findProduct(
               (item) => /photocell/i.test(item.name),
               {
-                name: "Noviq AUTOZON Safety Infrared Photocell Sensor Pair",
+                name: "AUTOZON Safety Infrared Photocell Sensor Pair",
                 price: 7300,
                 qty: 1,
                 note: "Anti-collision obstacle safety sensors",
@@ -331,7 +331,7 @@ export async function POST(req: Request) {
             findProduct(
               (item) => /flash.*lamp/i.test(item.name),
               {
-                name: "Noviq AUTOZON Flashing Warning Lamp",
+                name: "AUTOZON Flashing Warning Lamp",
                 price: 3990,
                 qty: 1,
                 note: "Gate operation status indicator",
@@ -346,7 +346,7 @@ export async function POST(req: Request) {
             findProduct(
               (item) => /double.*channel.*transmitter|remote/i.test(item.name),
               {
-                name: "Noviq AUTOZON 2-Channel RF Remote Transmitter",
+                name: "AUTOZON 2-Channel RF Remote Transmitter",
                 price: 2170,
                 qty: remotesCount,
                 note: "Handheld gate remote control",
@@ -375,7 +375,7 @@ export async function POST(req: Request) {
             findProduct(
               (item) => /electronic.*lock/i.test(item.name),
               {
-                name: "Noviq AUTOZON Electronic Heavy Gate Lock",
+                name: "AUTOZON Electronic Heavy Gate Lock",
                 price: 15100,
                 qty: 1,
                 note: "High security automatic gate lock",

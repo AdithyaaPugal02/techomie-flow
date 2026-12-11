@@ -67,6 +67,12 @@ def noviq_title(value):
     return title if title.upper().startswith("Noviq ") else "Noviq " + title
 
 
+def autozon_title(value):
+    # Autozon is sold under its own name, so it never gets the Noviq prefix.
+    title = re.sub(r"^noviq\s+", "", clean(value), flags=re.I)
+    return title if title.upper().startswith("AUTOZON ") else "AUTOZON " + title
+
+
 def category(name):
     value = name.lower()
     if "lock" in value: return "Door locks"
@@ -410,7 +416,7 @@ def import_autozon():
                             destination.parent.mkdir(parents=True, exist_ok=True)
                             crop.save(destination, "WEBP", quality=84, method=4)
                         record = {
-                            "id": f"AZ-{source_slug}-{slug(code)}", "sku": f"NQ-AZ-{family}-{slug(code).upper()}", "supplierSku": code, "name": noviq_title(f"AUTOZON {title}"),
+                            "id": f"AZ-{source_slug}-{slug(code)}", "sku": f"NQ-AZ-{family}-{slug(code).upper()}", "supplierSku": code, "name": autozon_title(title),
                             "series": "Autozon", "category": product_category, "subcategory": product_category, "module": "Fixed configuration",
                             "technology": "Automatic", "material": "Standard", "finish": "Standard", "sellingPrice": selling,
                             "purchaseCost": 0, "warranty": "Manufacturer warranty", "source": "Autozon Price List 2025",
