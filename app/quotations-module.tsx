@@ -9,6 +9,7 @@ import {
   useState,
   type CSSProperties,
 } from "react";
+import { createPortal } from "react-dom";
 import CustomerPicker from "./customer-picker";
 type R = Record<string, any>;
 
@@ -4249,225 +4250,16 @@ function Builder({ snap, set, locked, openPicker, role, dealerTier = "sub_dealer
                       )}
                     </div>
 
-                    {/* ── Inline editable detail fields (opens ONLY when Edit is clicked) ── */}
-                    {!locked && isEditing && (
-                      <div className="qiteminline">
-                        <label><span>Description</span><textarea rows={2} value={x.description || ""} onChange={(e) => mut((n) => n.floors[fi].rooms[ri].items[ii].description = e.target.value)} /></label>
-                        <label><span>Line note / exclusions</span><textarea rows={2} value={x.note || ""} onChange={(e) => mut((n) => n.floors[fi].rooms[ri].items[ii].note = e.target.value)} /></label>
-                        <label><span>Unit</span><input value={x.unit || "Nos"} onChange={(e) => mut((n) => n.floors[fi].rooms[ri].items[ii].unit = e.target.value)} /></label>
-                        <label><span>GST %</span><input type="number" disabled={(snap.taxMode || "GST") === "Non-GST"} value={x.gst || 0} onChange={(e) => mut((n) => n.floors[fi].rooms[ri].items[ii].gst = Number(e.target.value))} /></label>
-                        <label><span>Warranty</span><input value={x.warranty || ""} onChange={(e) => mut((n) => n.floors[fi].rooms[ri].items[ii].warranty = e.target.value)} /></label>
-                        <label><span>Photo URL / key</span><input placeholder="/products/... or filename" value={x.image || ""} onChange={(e) => mut((n) => n.floors[fi].rooms[ri].items[ii].image = e.target.value)} /></label>
-                        {role === "admin" && (
-                          <label>
-                            <span style={{ color: "#059669", fontWeight: 700 }}>Buying Cost ₹ (Admin)</span>
-                            <input
-                              type="number"
-                              step="any"
-                              placeholder="0"
-                              value={x.purchaseCost ?? x.purchase_cost ?? ""}
-                              onChange={(e) =>
-                                mut((n) => {
-                                  const val = Number(e.target.value);
-                                  n.floors[fi].rooms[ri].items[ii].purchaseCost = val;
-                                  n.floors[fi].rooms[ri].items[ii].purchase_cost = val;
-                                })
-                              }
-                            />
-                          </label>
-                        )}
-                        <label className="qitemcheck"><input type="checkbox" checked={!!x.optional} onChange={(e) => mut((n) => n.floors[fi].rooms[ri].items[ii].optional = e.target.checked)} /><span>Optional item</span></label>
-                      </div>
+                    {isEditing && !locked && (
+                      <QuoteItemEditor
+                        item={x}
+                        role={role}
+                        taxMode={snap.taxMode || "GST"}
+                        update={(fn) => mut((n) => fn(n.floors[fi].rooms[ri].items[ii]))}
+                        close={() => setEditingItem("")}
+                        onRemove={() => mut((n) => n.floors[fi].rooms[ri].items.splice(ii, 1))}
+                      />
                     )}
-
-                    {/* ── Variant selector (collapsible, opens with Edit) ── */}
-                    {isEditing && <div className="qitemedit">
-                      <div className="qitemeditvariantbox">
-                        <h4>Switch Variant &amp; Customization</h4>
-                        <div className="qitemeditvariantrows">
-                          {Array.isArray(x.availableVariants) && x.availableVariants.length > 1 && (
-                            <>
-                              <div className="variantgroup">
-                                <span className="variantgrouplabel">Switch Variant / Series</span>
-                                <div className="variantpills">
-                                  {SMART_SWITCH_SERIES.map((s) => {
-                                    const isAvail = x.availableVariants.some((v: R) => v.series === s.id);
-                                    const isSelected = x.series === s.id;
-                                    return (
-                                      <button
-                                        key={s.id}
-                                        type="button"
-                                        className={`variantpill ${isSelected ? "active" : ""} ${!isAvail ? "disabled" : ""}`}
-                                        disabled={!isAvail}
-                                        onClick={() => {
-                                          const match = x.availableVariants.find((v: R) => v.series === s.id && v.technology === x.technology && v.material === x.material)
-                                                     || x.availableVariants.find((v: R) => v.series === s.id && v.technology === x.technology)
-                                                     || x.availableVariants.find((v: R) => v.series === s.id);
-                                          if (match) {
-                                            mut((n) => {
-                                              const it = n.floors[fi].rooms[ri].items[ii];
-                                              it.variantId = match.variantId;
-                                              it.productId = match.productId || it.productId;
-                                              it.sku = match.sku;
-                                              it.price = match.price;
-                                              it.purchaseCost = match.purchaseCost;
-                                              it.series = match.series;
-                                              it.technology = match.technology;
-                                              it.material = match.material;
-                                              it.variantSummary = `${match.series} · ${match.technology} · ${match.material}${it.edgeColor ? ` · ${it.edgeColor}` : ""}${it.panelColor ? ` · ${it.panelColor}` : ""}${it.module ? ` · ${it.module} Module` : ""}`;
-                                            });
-                                          }
-                                        }}
-                                      >
-                                        <span className="pillicon">{s.icon}</span>
-                                        <span className="pilllabel">{s.label}</span>
-                                        {isSelected && <span className="pillcheck">✓</span>}
-                                        {!isAvail && <small className="pillna">(N/A)</small>}
-                                      </button>
-                                    );
-                                  })}
-                                </div>
-                              </div>
-
-                              <div className="variantgroup">
-                                <span className="variantgrouplabel">Technology</span>
-                                <div className="variantpills">
-                                  {SMART_SWITCH_TECHNOLOGIES.map(t => {
-                                    const isAvail = x.availableVariants.some((v: R) => (!x.series || v.series === x.series) && v.technology === t.id);
-                                    const isSelected = x.technology === t.id;
-                                    return (
-                                      <button
-                                        key={t.id}
-                                        type="button"
-                                        className={`variantpill ${isSelected ? "active" : ""} ${!isAvail ? "disabled" : ""}`}
-                                        disabled={!isAvail}
-                                        onClick={() => {
-                                          const match = x.availableVariants.find((v: R) => (!x.series || v.series === x.series) && v.technology === t.id && v.material === x.material)
-                                                     || x.availableVariants.find((v: R) => (!x.series || v.series === x.series) && v.technology === t.id);
-                                          if (match) {
-                                            mut((n) => {
-                                              const it = n.floors[fi].rooms[ri].items[ii];
-                                              it.variantId = match.variantId;
-                                              it.productId = match.productId || it.productId;
-                                              it.sku = match.sku;
-                                              it.price = match.price;
-                                              it.purchaseCost = match.purchaseCost;
-                                              it.technology = match.technology;
-                                              it.material = match.material;
-                                              it.variantSummary = `${it.series || ""} · ${match.technology} · ${match.material}${it.edgeColor ? ` · ${it.edgeColor}` : ""}${it.panelColor ? ` · ${it.panelColor}` : ""}${it.module ? ` · ${it.module} Module` : ""}`;
-                                            });
-                                          }
-                                        }}
-                                      >
-                                        <span className="pillicon">{t.icon}</span>
-                                        <span className="pilllabel">{t.label}</span>
-                                        {isSelected && <span className="pillcheck">✓</span>}
-                                        {!isAvail && <small className="pillna">(N/A)</small>}
-                                      </button>
-                                    );
-                                  })}
-                                </div>
-                              </div>
-
-                              <div className="variantgroup">
-                                <span className="variantgrouplabel">Material</span>
-                                <div className="variantpills">
-                                  {SMART_SWITCH_MATERIALS.map(m => {
-                                    const isAvail = x.availableVariants.some((v: R) => (!x.series || v.series === x.series) && v.material === m.id);
-                                    const isSelected = x.material === m.id;
-                                    return (
-                                      <button
-                                        key={m.id}
-                                        type="button"
-                                        className={`variantpill ${isSelected ? "active" : ""} ${!isAvail ? "disabled" : ""}`}
-                                        disabled={!isAvail}
-                                        onClick={() => {
-                                          const match = x.availableVariants.find((v: R) => (!x.series || v.series === x.series) && v.material === m.id && v.technology === x.technology)
-                                                     || x.availableVariants.find((v: R) => (!x.series || v.series === x.series) && v.material === m.id);
-                                          if (match) {
-                                            mut((n) => {
-                                              const it = n.floors[fi].rooms[ri].items[ii];
-                                              it.variantId = match.variantId;
-                                              it.productId = match.productId || it.productId;
-                                              it.sku = match.sku;
-                                              it.price = match.price;
-                                              it.purchaseCost = match.purchaseCost;
-                                              it.material = match.material;
-                                              it.variantSummary = `${it.series || ""} · ${it.technology || ""} · ${match.material}${it.edgeColor ? ` · ${it.edgeColor}` : ""}${it.panelColor ? ` · ${it.panelColor}` : ""}${it.module ? ` · ${it.module} Module` : ""}`;
-                                            });
-                                          }
-                                        }}
-                                      >
-                                        <span className="pillicon">{m.icon}</span>
-                                        <span className="pilllabel">{m.label}</span>
-                                        {isSelected && <span className="pillcheck">✓</span>}
-                                        {!isAvail && <small className="pillna">(N/A)</small>}
-                                      </button>
-                                    );
-                                  })}
-                                </div>
-                              </div>
-                            </>
-                          )}
-
-                          <div className="variantgroup">
-                            <span className="variantgrouplabel">Edge / Bezel Colour</span>
-                            <div className="variantpills">
-                              {SMART_SWITCH_EDGE_COLORS.map((ec) => {
-                                const isSelected = x.edgeColor === ec.id;
-                                return (
-                                  <button
-                                    key={ec.id}
-                                    type="button"
-                                    className={`variantpill ${isSelected ? "active" : ""}`}
-                                    onClick={() => {
-                                      mut((n) => {
-                                        const it = n.floors[fi].rooms[ri].items[ii];
-                                        it.edgeColor = ec.id;
-                                        it.variantSummary = `${it.series || ""} · ${it.technology || ""} · ${it.material || ""} · ${ec.id}${it.panelColor ? ` · ${it.panelColor}` : ""}${it.module ? ` · ${it.module} Module` : ""}`;
-                                      });
-                                    }}
-                                  >
-                                    <span className="pillcolorindicator" style={{ backgroundColor: ec.colorCode }} />
-                                    <span className="pillicon">{ec.icon}</span>
-                                    <span className="pilllabel">{ec.label}</span>
-                                    {isSelected && <span className="pillcheck">✓</span>}
-                                  </button>
-                                );
-                              })}
-                            </div>
-                          </div>
-
-                          <div className="variantgroup">
-                            <span className="variantgrouplabel">Plate / Panel Colour</span>
-                            <div className="variantpills">
-                              {SMART_SWITCH_PANEL_COLORS.map((pc) => {
-                                const isSelected = x.panelColor === pc.id;
-                                return (
-                                  <button
-                                    key={pc.id}
-                                    type="button"
-                                    className={`variantpill ${isSelected ? "active" : ""}`}
-                                    onClick={() => {
-                                      mut((n) => {
-                                        const it = n.floors[fi].rooms[ri].items[ii];
-                                        it.panelColor = pc.id;
-                                        it.variantSummary = `${it.series || ""} · ${it.technology || ""} · ${it.material || ""}${it.edgeColor ? ` · ${it.edgeColor}` : ""} · ${pc.id}${it.module ? ` · ${it.module} Module` : ""}`;
-                                      });
-                                    }}
-                                  >
-                                    <span className="pillcolorindicator" style={{ backgroundColor: pc.colorCode }} />
-                                    <span className="pillicon">{pc.icon}</span>
-                                    <span className="pilllabel">{pc.label}</span>
-                                    {isSelected && <span className="pillcheck">✓</span>}
-                                  </button>
-                                );
-                              })}
-                            </div>
-                          </div>
-                        </div>
-                      </div>
-                    </div>}
                     </article>
                   })}
                 </div>
@@ -4625,6 +4417,389 @@ function Builder({ snap, set, locked, openPicker, role, dealerTier = "sub_dealer
     </div>
   );
 }
+/* ─────────────────────────────────────────────────────────────────────────────
+   Quotation line "Edit item" window.
+   Opened from the Edit button on each line of the quotation item list. The
+   general fields are shared by every line; the "options" section changes with
+   the item's category (switch panels, door locks, curtains, gates, lighting…).
+   ───────────────────────────────────────────────────────────────────────────── */
+type ItemSpecField = { key: string; label: string; options?: string[]; placeholder?: string; suffix?: string };
+type ItemCategoryProfile = { id: string; label: string; icon: string; match: RegExp; fields: ItemSpecField[] };
+
+const QUOTE_ITEM_PROFILES: ItemCategoryProfile[] = [
+  {
+    id: "lock",
+    label: "Door lock",
+    icon: "🔐",
+    match: /lock/i,
+    fields: [
+      { key: "doorType", label: "Door type", options: ["Wooden", "Metal", "Glass", "UPVC / Aluminium"] },
+      { key: "handing", label: "Handing", options: ["Left hand", "Right hand"] },
+      { key: "doorThickness", label: "Door thickness", placeholder: "e.g. 40-90", suffix: "mm" },
+      { key: "finish", label: "Finish / colour", placeholder: "e.g. Matte black" },
+    ],
+  },
+  {
+    id: "curtain",
+    label: "Curtain / window automation",
+    icon: "🪟",
+    match: /curtain|blind|window/i,
+    fields: [
+      { key: "trackLength", label: "Track length", placeholder: "e.g. 12", suffix: "ft" },
+      { key: "opening", label: "Opening", options: ["Centre opening", "Left to right", "Right to left"] },
+      { key: "mounting", label: "Mounting", options: ["Ceiling", "Wall"] },
+      { key: "curtainType", label: "Curtain type", options: ["Ripple fold", "Pleated", "Roller blind", "Zebra blind", "Roman blind"] },
+    ],
+  },
+  {
+    id: "gate",
+    label: "Gate / door automation",
+    icon: "🚧",
+    match: /gate|barrier|door automation/i,
+    fields: [
+      { key: "gateType", label: "Gate type", options: ["Sliding", "Swing (single leaf)", "Swing (double leaf)", "Boom barrier", "Rolling shutter"] },
+      { key: "gateWeight", label: "Gate weight", placeholder: "e.g. 400", suffix: "kg" },
+      { key: "gateLength", label: "Gate length / width", placeholder: "e.g. 18", suffix: "ft" },
+    ],
+  },
+  {
+    id: "lighting",
+    label: "Lighting",
+    icon: "💡",
+    match: /light|lamp|led/i,
+    fields: [
+      { key: "colourTemp", label: "Colour temperature", options: ["Warm white (3000K)", "Neutral white (4000K)", "Cool white (6000K)", "Tunable white", "RGB / RGBW"] },
+      { key: "wattage", label: "Wattage", placeholder: "e.g. 12", suffix: "W" },
+      { key: "bodyColour", label: "Body colour", options: ["White", "Black", "Gold", "Grey"] },
+    ],
+  },
+  {
+    id: "connected",
+    label: "Device / control",
+    icon: "📡",
+    match: /video|door ?phone|doorbell|sensor|gateway|hub|control|retrofit|camera|cctv|security|panel/i,
+    fields: [
+      { key: "connectivity", label: "Connectivity", options: ["Wi-Fi", "ZigBee", "Bluetooth", "Wired / PoE"] },
+      { key: "mounting", label: "Mounting", options: ["Wall", "Ceiling", "Surface", "Flush"] },
+      { key: "location", label: "Install location", placeholder: "e.g. Main door" },
+    ],
+  },
+];
+
+const isSwitchLine = (x: R) =>
+  (/switch/i.test(String(x.category || "")) && !/accessor/i.test(String(x.category || ""))) ||
+  !!(x.edgeColor || x.panelColor) ||
+  (Array.isArray(x.availableVariants) && x.availableVariants.some((v: R) => v.series));
+
+const quoteItemProfile = (x: R, category = ""): ItemCategoryProfile | null => {
+  const text = `${category || x.category || ""}`;
+  if (text) return QUOTE_ITEM_PROFILES.find((p) => p.match.test(text)) || null;
+  return QUOTE_ITEM_PROFILES.find((p) => p.match.test(`${x.name || ""} ${x.description || ""}`)) || null;
+};
+
+const specLabel = (f: ItemSpecField, v: any) => (v === undefined || v === null || v === "" ? "" : `${v}${f.suffix ? ` ${f.suffix}` : ""}`);
+
+const switchSummary = (it: R) =>
+  `${it.series || ""} · ${it.technology || ""} · ${it.material || ""}${it.edgeColor ? ` · ${it.edgeColor}` : ""}${it.panelColor ? ` · ${it.panelColor}` : ""}${it.module ? ` · ${it.module} Module` : ""}`;
+
+const parseAttrs = (a: any): R => {
+  if (!a) return {};
+  if (typeof a === "string") {
+    try { return JSON.parse(a || "{}"); } catch { return {}; }
+  }
+  return a;
+};
+
+function QuoteItemEditor({ item: x, update, close, role, taxMode, onRemove }: {
+  item: R;
+  update: (fn: (it: R) => void) => void;
+  close: () => void;
+  role: string;
+  taxMode: string;
+  onRemove?: () => void;
+}) {
+  const [catalog, setCatalog] = useState<{ category: string; subcategory: string; variants: R[] } | null>(null);
+  const [loadingCatalog, setLoadingCatalog] = useState(false);
+  const isSwitch = isSwitchLine(x);
+  const isCustom = !!x.custom || !x.variantId;
+  const category = x.category || catalog?.category || "";
+  const profile = isSwitch ? null : quoteItemProfile(x, category);
+  const specs: R = x.specs || {};
+
+  // Look up the item's catalogue record so non-switch lines know their real
+  // category and sibling variants (older lines were saved without a category).
+  useEffect(() => {
+    if (isSwitch || isCustom) return;
+    let cancelled = false;
+    setLoadingCatalog(true);
+    fetch(`/api/products?id=${encodeURIComponent(x.variantId)}`)
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => {
+        if (cancelled || !d?.item) return;
+        setCatalog({
+          category: d.item.category || "",
+          subcategory: d.item.subcategory || "",
+          variants: (d.variants || []).filter((v: R) => v.active === undefined || !!Number(v.active) || v.id === x.variantId),
+        });
+      })
+      .catch(() => {})
+      .finally(() => !cancelled && setLoadingCatalog(false));
+    return () => { cancelled = true; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [x.variantId, isSwitch, isCustom]);
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && close();
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [close]);
+
+  const set = (key: string, value: any) => update((it) => { it[key] = value; });
+
+  const setSpec = (field: ItemSpecField, value: string) =>
+    update((it) => {
+      if (it.baseSummary === undefined) it.baseSummary = it.variantSummary || "";
+      if (!it.category && catalog?.category) it.category = catalog.category;
+      const next = { ...(it.specs || {}), [field.key]: value };
+      if (!value) delete next[field.key];
+      it.specs = next;
+      const p = profile;
+      const extra = p ? p.fields.map((f) => specLabel(f, next[f.key])).filter(Boolean) : [];
+      it.variantSummary = [it.baseSummary, ...extra].filter(Boolean).join(" · ");
+    });
+
+  const applySwitchVariant = (match: R | undefined) => {
+    if (!match) return;
+    update((it) => {
+      it.variantId = match.variantId;
+      it.productId = match.productId || it.productId;
+      it.sku = match.sku;
+      it.price = match.price;
+      it.purchaseCost = match.purchaseCost;
+      it.series = match.series;
+      it.technology = match.technology;
+      it.material = match.material;
+      if (match.image) it.image = match.image;
+      it.variantSummary = switchSummary(it);
+    });
+  };
+
+  const applyCatalogVariant = (v: R) =>
+    update((it) => {
+      const attrs = parseAttrs(v.attributes);
+      it.variantId = v.id;
+      it.sku = v.sku;
+      it.price = Number(v.selling_price ?? it.price);
+      if (v.purchase_cost !== undefined) it.purchaseCost = Number(v.purchase_cost || 0);
+      if (v.tax_rate !== undefined && taxMode !== "Non-GST") it.gst = Number(v.tax_rate);
+      if (v.warranty) it.warranty = v.warranty;
+      if (v.image_key) it.image = resolveImageUrl(v.image_key);
+      it.baseSummary = Object.values(attrs).filter(Boolean).join(" · ");
+      const extra = profile ? profile.fields.map((f) => specLabel(f, (it.specs || {})[f.key])).filter(Boolean) : [];
+      it.variantSummary = [it.baseSummary, ...extra].filter(Boolean).join(" · ");
+    });
+
+  const av: R[] = Array.isArray(x.availableVariants) ? x.availableVariants : [];
+  const sectionTitle = isSwitch
+    ? "Switch panel options"
+    : profile
+      ? `${profile.label} options`
+      : isCustom
+        ? "Custom item"
+        : "Item options";
+
+  const pill = (key: string, label: string, selected: boolean, onClick: () => void, opts: { disabled?: boolean; icon?: string; color?: string } = {}) => (
+    <button
+      key={key}
+      type="button"
+      className={`variantpill ${selected ? "active" : ""} ${opts.disabled ? "disabled" : ""}`}
+      disabled={opts.disabled}
+      onClick={onClick}
+    >
+      {opts.color && <span className="pillcolorindicator" style={{ backgroundColor: opts.color }} />}
+      {opts.icon && <span className="pillicon">{opts.icon}</span>}
+      <span className="pilllabel">{label}</span>
+      {selected && <span className="pillcheck">✓</span>}
+      {opts.disabled && <small className="pillna">(N/A)</small>}
+    </button>
+  );
+
+  const body = (
+    <div className="qie-back" onMouseDown={(e) => e.target === e.currentTarget && close()}>
+      <div className="qie" role="dialog" aria-modal="true" aria-label="Edit item">
+        <header className="qie-head">
+          <img src={resolveImageUrl(x.image) || "/techomie-logo.jpg"} alt="" onError={onImageErrorFallback} />
+          <div>
+            <small>
+              {[x.brand, category, catalog?.subcategory].filter(Boolean).join(" · ") || "Quotation item"}
+            </small>
+            <h2>Edit item</h2>
+            <p>{x.name || "Untitled item"}{x.sku ? ` · ${x.sku}` : ""}</p>
+          </div>
+          <button type="button" className="qie-x" onClick={close} aria-label="Close">×</button>
+        </header>
+
+        <div className="qie-body">
+          <section className="qie-section">
+            <h4>
+              {isSwitch ? "🎛️" : profile?.icon || (isCustom ? "✍️" : "📦")} {sectionTitle}
+            </h4>
+
+            {isSwitch && (
+              <div className="qitemeditvariantrows">
+                {x.module && <p className="qie-hint">{x.module} module panel</p>}
+                {av.length > 1 && (
+                  <>
+                    <div className="variantgroup">
+                      <span className="variantgrouplabel">Series</span>
+                      <div className="variantpills">
+                        {SMART_SWITCH_SERIES.map((s) =>
+                          pill(s.id, s.label, x.series === s.id, () =>
+                            applySwitchVariant(
+                              av.find((v) => v.series === s.id && v.technology === x.technology && v.material === x.material) ||
+                              av.find((v) => v.series === s.id && v.technology === x.technology) ||
+                              av.find((v) => v.series === s.id),
+                            ), { disabled: !av.some((v) => v.series === s.id), icon: s.icon }),
+                        )}
+                      </div>
+                    </div>
+                    <div className="variantgroup">
+                      <span className="variantgrouplabel">Technology</span>
+                      <div className="variantpills">
+                        {SMART_SWITCH_TECHNOLOGIES.map((t) =>
+                          pill(t.id, t.label, x.technology === t.id, () =>
+                            applySwitchVariant(
+                              av.find((v) => (!x.series || v.series === x.series) && v.technology === t.id && v.material === x.material) ||
+                              av.find((v) => (!x.series || v.series === x.series) && v.technology === t.id),
+                            ), { disabled: !av.some((v) => (!x.series || v.series === x.series) && v.technology === t.id), icon: t.icon }),
+                        )}
+                      </div>
+                    </div>
+                    <div className="variantgroup">
+                      <span className="variantgrouplabel">Material</span>
+                      <div className="variantpills">
+                        {SMART_SWITCH_MATERIALS.map((m) =>
+                          pill(m.id, m.label, x.material === m.id, () =>
+                            applySwitchVariant(
+                              av.find((v) => (!x.series || v.series === x.series) && v.material === m.id && v.technology === x.technology) ||
+                              av.find((v) => (!x.series || v.series === x.series) && v.material === m.id),
+                            ), { disabled: !av.some((v) => (!x.series || v.series === x.series) && v.material === m.id), icon: m.icon }),
+                        )}
+                      </div>
+                    </div>
+                  </>
+                )}
+                <div className="variantgroup">
+                  <span className="variantgrouplabel">Edge / bezel colour</span>
+                  <div className="variantpills">
+                    {SMART_SWITCH_EDGE_COLORS.map((ec) =>
+                      pill(ec.id, ec.label, x.edgeColor === ec.id, () => update((it) => { it.edgeColor = ec.id; it.variantSummary = switchSummary(it); }), { icon: ec.icon, color: ec.colorCode }),
+                    )}
+                  </div>
+                </div>
+                <div className="variantgroup">
+                  <span className="variantgrouplabel">Plate / panel colour</span>
+                  <div className="variantpills">
+                    {SMART_SWITCH_PANEL_COLORS.map((pc) =>
+                      pill(pc.id, pc.label, x.panelColor === pc.id, () => update((it) => { it.panelColor = pc.id; it.variantSummary = switchSummary(it); }), { icon: pc.icon, color: pc.colorCode }),
+                    )}
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {!isSwitch && !isCustom && (
+              <div className="variantgroup">
+                <span className="variantgrouplabel">Variant</span>
+                {loadingCatalog && !catalog ? (
+                  <p className="qie-hint">Loading variants…</p>
+                ) : catalog && catalog.variants.length > 1 ? (
+                  <div className="variantpills">
+                    {catalog.variants.map((v) => {
+                      const attrs = parseAttrs(v.attributes);
+                      const label = v.name || Object.values(attrs).filter(Boolean).join(" · ") || v.sku;
+                      return pill(String(v.id), `${label} · ${money(v.selling_price)}`, Number(v.id) === Number(x.variantId), () => applyCatalogVariant(v));
+                    })}
+                  </div>
+                ) : (
+                  <p className="qie-hint">{(x.baseSummary ?? x.variantSummary) || "This item has a single variant."}</p>
+                )}
+              </div>
+            )}
+
+            {profile && (
+              <div className="qie-grid">
+                {profile.fields.map((f) => (
+                  <label key={f.key}>
+                    <span>{f.label}{f.suffix ? ` (${f.suffix})` : ""}</span>
+                    {f.options ? (
+                      <select value={specs[f.key] || ""} onChange={(e) => setSpec(f, e.target.value)}>
+                        <option value="">Not specified</option>
+                        {f.options.map((o) => <option key={o} value={o}>{o}</option>)}
+                        {specs[f.key] && !f.options.includes(specs[f.key]) && <option value={specs[f.key]}>{specs[f.key]}</option>}
+                      </select>
+                    ) : (
+                      <input value={specs[f.key] || ""} placeholder={f.placeholder} onChange={(e) => setSpec(f, e.target.value)} />
+                    )}
+                  </label>
+                ))}
+              </div>
+            )}
+
+            {!isSwitch && !profile && (
+              <p className="qie-hint">
+                {isCustom
+                  ? "Custom lines only use the details above."
+                  : "No extra options for this category. Use the description and note for any specification."}
+              </p>
+            )}
+            {!isSwitch && profile && <p className="qie-hint">Options you fill here are printed with the item on the quotation.</p>}
+          </section>
+          <section className="qie-section">
+            <h4>Line details</h4>
+            <div className="qie-grid">
+              <label className="qie-wide"><span>Item name</span><input value={x.name || ""} onChange={(e) => set("name", e.target.value)} /></label>
+              <label><span>Qty</span><input type="number" min="1" step="1" value={wholeQty(x.qty)} onChange={(e) => set("qty", wholeQty(e.target.value))} /></label>
+              <label><span>Unit</span><input value={x.unit || "Nos"} onChange={(e) => set("unit", e.target.value)} /></label>
+              <label><span>Rate ₹</span><input type="number" step="any" value={x.price ?? 0} onChange={(e) => set("price", Number(e.target.value))} /></label>
+              <label><span>Discount %</span><input type="number" min="0" max="100" step="any" value={x.discount || 0} onChange={(e) => set("discount", Math.min(100, Math.max(0, Number(e.target.value) || 0)))} /></label>
+              <label><span>GST %</span><input type="number" disabled={taxMode === "Non-GST"} value={x.gst || 0} onChange={(e) => set("gst", Number(e.target.value))} /></label>
+              <label><span>Warranty</span><input value={x.warranty || ""} onChange={(e) => set("warranty", e.target.value)} /></label>
+              {role === "admin" && (
+                <label>
+                  <span className="qie-admin">Buying cost ₹ (admin)</span>
+                  <input
+                    type="number"
+                    step="any"
+                    placeholder="0"
+                    value={x.purchaseCost ?? x.purchase_cost ?? ""}
+                    onChange={(e) => update((it) => { const v = Number(e.target.value); it.purchaseCost = v; it.purchase_cost = v; })}
+                  />
+                </label>
+              )}
+              <label className="qie-wide"><span>Description</span><textarea rows={2} value={x.description || ""} onChange={(e) => set("description", e.target.value)} /></label>
+              <label className="qie-wide"><span>Line note / exclusions</span><textarea rows={2} value={x.note || ""} onChange={(e) => set("note", e.target.value)} /></label>
+              <label className="qie-wide"><span>Photo URL / key</span><input placeholder="/products/... or filename" value={x.image || ""} onChange={(e) => set("image", e.target.value)} /></label>
+              <label className="qie-check"><input type="checkbox" checked={!!x.optional} onChange={(e) => set("optional", e.target.checked)} /><span>Optional item (marked "Optional" on the quotation)</span></label>
+            </div>
+          </section>
+        </div>
+
+        <footer className="qie-foot">
+          {onRemove && (
+            <button type="button" className="qie-remove" onClick={() => { onRemove(); close(); }}>Remove item</button>
+          )}
+          <span className="qie-total">
+            Line total {money(line(x).total)}
+          </span>
+          <button type="button" className="primary" onClick={close}>Done</button>
+        </footer>
+      </div>
+    </div>
+  );
+  return typeof document === "undefined" ? null : createPortal(body, document.body);
+}
+
 function ItemPicker({ target, role, taxMode, close, add, floors, onSelectTarget, dealerTier = "sub_dealer", quoteGrossValue = 0 }: R) {
   const [q, setQ] = useState(""),
     [items, setItems] = useState<R[]>([]),
@@ -5617,6 +5792,7 @@ function ItemPicker({ target, role, taxMode, close, add, floors, onSelectTarget,
                             productId: x.product_id,
                             name,
                             brand: x.brand,
+                            category: x.category,
                             sku: x.sku,
                             image: resolveImageUrl(x.image_key),
                             description:
