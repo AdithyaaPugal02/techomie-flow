@@ -1,4 +1,5 @@
 import { env } from "cloudflare:workers";
+import { dealershipOf } from "../../../lib/dealer-company";
 import { hashPassword, randomToken, requireUser } from "../../../lib/auth";
 type R = Record<string, any>;
 const s = (v: unknown) => String(v || "").toLowerCase();
@@ -430,7 +431,7 @@ export async function GET(req: Request) {
       accountType: "Current Account",
       upiId: "",
       notes: "Proposal issued by independent dealer.",
-      ...(perms.dealership || notif.dealership || {}),
+      ...dealershipOf({ permissions: perms, notificationPreferences: notif }),
     };
 
     if (u.role === "dealer") {
