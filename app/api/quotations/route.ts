@@ -6,6 +6,7 @@ import {
   getDealerDiscountConfig,
   sanitizeTextForCustomerAndDealer,
 } from "../../../lib/dealer-pricing";
+import { additionalDiscountAmount, additionalDiscountRatio } from "../../../lib/quote-discount";
 
 type R = Record<string, any>;
 type QuoteItem = { id?: string; productId?: number; variantId?: number; name: string; qty: number; price: number; discount?: number; gst?: number; installation?: number; note?: string; purchaseCost?: number; image?: string; [key: string]: any };
@@ -41,9 +42,12 @@ async function cloneSnapshot(quote: R, revisionTable: string, revision: unknown)
   const snapshot = parse(source, {}), fromRevision = source !== quote.snapshot;
   // An earlier revision has its own total; the workspace recalculates it exactly on the next save.
   const lines: R[] = [...(snapshot.floors || []).flatMap((f: R) => (f.rooms || []).flatMap((r: R) => r.items || [])), ...(snapshot.projectItems || [])];
+  const lineTaxable = (x: R) => (Number(x.price || 0) - (Number(x.price || 0) * Number(x.discount || 0)) / 100) * (Number(x.qty) || 1);
+  const counted = lines.filter((x) => !x.optional);
+  const keep = 1 - additionalDiscountRatio(snapshot, counted.reduce((sum, x) => sum + lineTaxable(x), 0));
   const total = fromRevision
-    ? Math.round(lines.filter((x) => !x.optional).reduce((sum, x) => {
-        const taxable = (Number(x.price || 0) - (Number(x.price || 0) * Number(x.discount || 0)) / 100) * (Number(x.qty) || 1);
+    ? Math.round(counted.reduce((sum, x) => {
+        const taxable = lineTaxable(x) * keep;
         return sum + taxable * (1 + (x.taxMode === "Non-GST" ? 0 : Number(x.gst ?? 18)) / 100);
       }, 0) * 100) / 100
     : Number(quote.total || 0);
@@ -162,6 +166,7 @@ export async function GET(req: Request) {
               const disc = (basePrice * Number(it.discount || 0)) / 100;
               customerTaxable += (basePrice - disc);
             }
+            customerTaxable -= additionalDiscountAmount(snap, customerTaxable);
             const dealerCostWithGst = Math.round((dealerCostEx + dealerGst) * 100) / 100;
             const dealerProfit = Math.round((customerTaxable - dealerCostEx) * 100) / 100;
             const dealerMargin = customerTaxable > 0 ? Math.round((dealerProfit / customerTaxable) * 100) : 0;
@@ -236,6 +241,7 @@ export async function GET(req: Request) {
               const c = it.purchaseCost ?? it.purchase_cost ?? it.buyingPrice ?? it.cost ?? 0;
               cost += Number(c) * qty;
             }
+            taxable -= additionalDiscountAmount(snap, taxable);
             row.cost = Math.round(cost * 100) / 100;
             row.profit = Math.round((taxable - cost) * 100) / 100;
             row.margin = taxable > 0 ? Math.round((row.profit / taxable) * 100) : 0;

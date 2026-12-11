@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useState, type CSSProperties } from "react";
 import { calculateFinancials, formatINR } from "../lib/financial";
+import { additionalDiscountRatio } from "../lib/quote-discount";
 
 type EditLine = {
   id: string;
@@ -339,6 +340,15 @@ export default function InvoiceModule({ rooms, details, focusId, role }: Props) 
           }
         }
         if (q.snapshot?.floors) {
+          // A quotation-level additional discount is folded into each line's
+          // discount % so the invoice totals match the quotation.
+          const quoteLines: any[] = q.snapshot.floors.flatMap((fl: any) => (fl.rooms || []).flatMap((rm: any) => rm.items || []));
+          const quoteTaxable = quoteLines
+            .filter((it: any) => !(it.optional && it.excluded))
+            .reduce((sum: number, it: any) => sum + Number(it.price || 0) * Number(it.qty || 1) * (1 - Number(it.discount || 0) / 100), 0);
+          const keep = 1 - additionalDiscountRatio(q.snapshot, quoteTaxable);
+          const lineDiscount = (d: number) =>
+            keep < 1 ? Math.round((1 - (1 - d / 100) * keep) * 1000000) / 10000 : d;
           const extractedRooms: Room[] = [];
           q.snapshot.floors.forEach((fl: any) => {
             (fl.rooms || []).forEach((rm: any) => {
@@ -353,7 +363,7 @@ export default function InvoiceModule({ rooms, details, focusId, role }: Props) 
                   hsn: it.hsn || "8536",
                   qty: Number(it.qty || 1),
                   price: Number(it.price || 0),
-                  discount: Number(it.discount || 0),
+                  discount: lineDiscount(Number(it.discount || 0)),
                   taxMode: it.taxMode || q.snapshot.taxMode || "GST",
                   gstRate: Number(it.gst || it.gstRate || 18),
                   image: it.image || "",

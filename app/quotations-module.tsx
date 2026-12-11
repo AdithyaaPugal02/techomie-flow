@@ -10,6 +10,7 @@ import {
   type CSSProperties,
 } from "react";
 import CustomerPicker from "./customer-picker";
+import { additionalDiscountAmount, additionalDiscountLabel, readAdditionalDiscount } from "../lib/quote-discount";
 type R = Record<string, any>;
 
 export const resolveImageUrl = (v?: string | null) => {
@@ -2544,7 +2545,7 @@ function QuoteWorkspace({
       </main>
       {tab !== "Preview & Send" && tab !== "Revisions" && (
         <aside>
-          <Totals t={totals} role={role} dealerTier={dealerTier} />
+          <Totals t={totals} role={role} dealerTier={dealerTier} snap={snap} set={change} locked={locked} />
           <div className="qvalid">
             <span>Validity</span>
             <b>{snap.details?.validUntil}</b>
@@ -5931,6 +5932,7 @@ function QuotePaper({ quote, snap, totals }: R) {
           <span>Discount</span>
           <b>− {money(totals.discount)}</b>
         </p>
+        <ExtraDiscountRow totals={totals} />
         <p>
           <span>Taxable value</span>
           <b>{money(totals.taxable)}</b>
@@ -7466,6 +7468,7 @@ function estimateBoqRowMm(item: R): number {
                       <td style={{ textAlign: "right" }}>- {money(totals.discount)}</td>
                     </tr>
                   )}
+                  <ExtraDiscountRow totals={totals} as="tr" />
                   <tr className="qsubtotalrow">
                     <td>
                       <b>Subtotal (Net Taxable Value)</b>
@@ -7858,6 +7861,7 @@ function QuotePaperMinimal({ quote, snap, totals, branding = {} }: R) {
       <aside>
         <p><span>Subtotal</span><b>{money(totals.subtotal)}</b></p>
         {totals.discount > 0 && <p><span>Discount</span><b>- {money(totals.discount)}</b></p>}
+        <ExtraDiscountRow totals={totals} />
         <p><span>Taxable Value</span><b>{money(totals.taxable)}</b></p>
         {snap.taxMode !== "Non-GST" && (
           <>
@@ -7987,7 +7991,68 @@ function Files({ rows }: R) {
     </section>
   );
 }
-function Totals({ t, role, dealerTier }: R) {
+function AdditionalDiscountEditor({ snap, set, locked }: R) {
+  const current = snap?.additionalDiscount || {};
+  const type = current.type === "amount" ? "amount" : "percent";
+  const update = (patch: R) => {
+    const next = { type, value: Number(current.value) || 0, label: current.label || "", ...patch };
+    set({ ...snap, additionalDiscount: next });
+  };
+  return (
+    <div className="qextradiscount">
+      <span className="qextradiscount-title">Additional discount</span>
+      <div className="qextradiscount-row">
+        <input
+          type="number"
+          min={0}
+          max={type === "percent" ? 100 : undefined}
+          step="any"
+          inputMode="decimal"
+          disabled={locked}
+          aria-label="Additional discount value"
+          placeholder="0"
+          value={current.value ? current.value : ""}
+          onChange={(e) => {
+            let v = Math.max(0, Number(e.target.value) || 0);
+            if (type === "percent") v = Math.min(100, v);
+            update({ value: v });
+          }}
+        />
+        <div className="qextradiscount-type" role="group" aria-label="Discount type">
+          <button type="button" disabled={locked} className={type === "percent" ? "on" : ""} onClick={() => update({ type: "percent", value: Math.min(100, Number(current.value) || 0) })}>%</button>
+          <button type="button" disabled={locked} className={type === "amount" ? "on" : ""} onClick={() => update({ type: "amount" })}>₹</button>
+        </div>
+      </div>
+      <input
+        className="qextradiscount-label"
+        disabled={locked}
+        maxLength={60}
+        aria-label="Name shown on the quotation"
+        placeholder="Name on quotation (e.g. Festive offer)"
+        value={current.label || ""}
+        onChange={(e) => update({ label: e.target.value })}
+      />
+    </div>
+  );
+}
+/** "Additional discount" line for the customer-facing summaries; renders nothing when there is none. */
+function ExtraDiscountRow({ totals, as = "p" }: R) {
+  if (!(totals?.extraDiscount > 0)) return null;
+  if (as === "tr")
+    return (
+      <tr className="qdiscountrow qextradiscountline">
+        <td><b>{totals.extraDiscountLabel}</b></td>
+        <td style={{ textAlign: "right" }}>- {money(totals.extraDiscount)}</td>
+      </tr>
+    );
+  return (
+    <p className="qextradiscountline">
+      <span>{totals.extraDiscountLabel}</span>
+      <b>− {money(totals.extraDiscount)}</b>
+    </p>
+  );
+}
+function Totals({ t, role, dealerTier, snap, set, locked }: R) {
   const isAdmin = role === "admin";
   const isDealer = role === "dealer";
   return (
@@ -8001,6 +8066,10 @@ function Totals({ t, role, dealerTier }: R) {
         <span>Discount</span>
         <b>− {money(t.discount)}</b>
       </p>
+      {set && (!locked || readAdditionalDiscount(snap)) && (
+        <AdditionalDiscountEditor snap={snap} set={set} locked={locked} />
+      )}
+      <ExtraDiscountRow totals={t} />
       <p>
         <span>Taxable</span>
         <b>{money(t.taxable)}</b>
@@ -8211,6 +8280,16 @@ const calc = (s: R, dealerTier: string = "sub_dealer", role: string = "") => {
     }
   }
 
+  // Additional (quotation-level) discount: taken off the taxable value after
+  // line discounts, with GST reduced in the same proportion.
+  const taxableBeforeExtra = taxable;
+  const extraDiscount = additionalDiscountAmount(s, taxableBeforeExtra);
+  if (extraDiscount > 0) {
+    const keep = 1 - extraDiscount / taxableBeforeExtra;
+    taxable = taxableBeforeExtra - extraDiscount;
+    tax = tax * keep;
+  }
+
   const grand = Math.round((taxable + tax) * 100) / 100;
   const adminProfit = Math.round((taxable - cost) * 100) / 100;
   const adminMargin = taxable > 0 ? Math.round((adminProfit / taxable) * 100) : 0;
@@ -8223,6 +8302,10 @@ const calc = (s: R, dealerTier: string = "sub_dealer", role: string = "") => {
   return {
     subtotal: Math.round(subtotal * 100) / 100,
     discount: Math.round(discount * 100) / 100,
+    taxableBeforeExtra: Math.round(taxableBeforeExtra * 100) / 100,
+    extraDiscount,
+    extraDiscountLabel: additionalDiscountLabel(s),
+    totalDiscount: Math.round((discount + extraDiscount) * 100) / 100,
     taxable: Math.round(taxable * 100) / 100,
     tax: Math.round(tax * 100) / 100,
     cost: Math.round(cost * 100) / 100,
