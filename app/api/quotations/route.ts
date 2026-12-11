@@ -7,6 +7,7 @@ import {
   sanitizeTextForCustomerAndDealer,
 } from "../../../lib/dealer-pricing";
 import { additionalDiscountAmount, additionalDiscountRatio } from "../../../lib/quote-discount";
+import { dealershipOf, ensureDealerCompany } from "../../../lib/dealer-company";
 
 type R = Record<string, any>;
 type QuoteItem = { id?: string; productId?: number; variantId?: number; name: string; qty: number; price: number; discount?: number; gst?: number; installation?: number; note?: string; purchaseCost?: number; image?: string; [key: string]: any };
@@ -385,7 +386,7 @@ export async function POST(req: Request) {
     const validity = Number(configured.numbering?.quoteValidity || 30), quoteDate = String(p.quoteDate || now.slice(0, 10)), validUntil = String(p.validUntil || new Date(Date.now() + validity * 86400000).toISOString().slice(0, 10));
     const defaultPlan = configured.paymentTerms?.templates?.find((x: R) => x.id === configured.paymentTerms?.default)?.milestones, defaultWarranty = configured.warranty?.templates?.find((x: R) => x.active), defaultTerms = configured.terms?.templates?.find((x: R) => x.appliesTo === p.quoteType) || configured.terms?.templates?.find((x: R) => x.id === "standard");
 
-    const snapshot = { details: p.details || {}, floors, paymentPlan: p.paymentPlan || defaultPlan || [{ name: "Advance", percent: 20 }, { name: "Procurement", percent: 60 }, { name: "Handover", percent: 20 }], warranty: p.warranty || defaultWarranty?.wording || "Standard product warranty", terms: p.terms || defaultTerms?.content || "Prices are valid until the validity date. Site readiness is the customer's responsibility.", company: (p.company && Object.keys(p.company).length > 0) ? p.company : (isDealer ? (parse(u.permissions, {}).dealership || configured.company || {}) : (configured.company || {})), branding: configured.branding || {}, banks: configured.banks || {}, customerNotes: p.customerNotes || "", internalNotes: p.internalNotes || "", quoteDiscount: Number(p.quoteDiscount || 0), pricingMode: p.pricingMode || configured.tax?.pricingMode || "exclusive", placeOfSupply: p.placeOfSupply || site.state || configured.tax?.placeOfSupply || "Tamil Nadu" };
+    const snapshot = { details: p.details || {}, floors, paymentPlan: p.paymentPlan || defaultPlan || [{ name: "Advance", percent: 20 }, { name: "Procurement", percent: 60 }, { name: "Handover", percent: 20 }], warranty: p.warranty || defaultWarranty?.wording || "Standard product warranty", terms: p.terms || defaultTerms?.content || "Prices are valid until the validity date. Site readiness is the customer's responsibility.", company: isDealer ? ensureDealerCompany(p.company, dealershipOf(u), u) : (p.company && Object.keys(p.company).length > 0) ? p.company : (configured.company || {}), branding: configured.branding || {}, banks: isDealer ? {} : configured.banks || {}, customerNotes: p.customerNotes || "", internalNotes: p.internalNotes || "", quoteDiscount: Number(p.quoteDiscount || 0), pricingMode: p.pricingMode || configured.tax?.pricingMode || "exclusive", placeOfSupply: p.placeOfSupply || site.state || configured.tax?.placeOfSupply || "Tamil Nadu" };
 
     const finalTotal = isDealer ? Math.round(calculatedGrandTotal) : Number(p.total || calculatedGrandTotal || 0);
 
