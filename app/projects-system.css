@@ -1768,3 +1768,65 @@
     display: none;
   }
 }
+
+/* ==========================================================================
+   Project profit, expenses and task owners (admin P&L)
+   ========================================================================== */
+.listprofit { display: block; font-size: 11px; font-weight: 700; margin-top: 2px; }
+.listprofit.pos { color: #059669; }
+.listprofit.neg { color: #dc2626; }
+
+button.kpicard.profitkpi { text-align: left; cursor: pointer; font: inherit; }
+.kpicard.profitkpi.pos { border-color: #86efac; background: linear-gradient(135deg, #f0fdf4, #ffffff); }
+.kpicard.profitkpi.neg { border-color: #fca5a5; background: linear-gradient(135deg, #fef2f2, #ffffff); }
+.kpicard.profitkpi.pos b { color: #047857; }
+.kpicard.profitkpi.neg b { color: #b91c1c; }
+.kpicard.profitkpi .kpi-sub { display: flex; justify-content: space-between; gap: 8px; font-size: 11.5px; color: #475569; flex-wrap: wrap; }
+
+.taskowners { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
+.taskowner { background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 10px; padding: 8px 12px; display: flex; flex-direction: column; gap: 2px; min-width: 150px; }
+.taskowner b { font-size: 13px; color: #0f172a; }
+.taskowner small { font-size: 11.5px; color: #64748b; }
+.taskcard-actions { flex-wrap: wrap; justify-content: flex-end; }
+.projectdrawer .taskcard-actions select.taskstatusselect,
+.projectdrawer .taskcard-actions select.taskassignselect,
+.taskcard-actions select.taskstatusselect,
+.taskcard-actions select.taskassignselect {
+  border: 1px solid #cbd5e1; border-radius: 6px; background: #fff; font-size: 12px; font-weight: 600; color: #0f172a; height: 30px; max-width: 170px;
+}
+
+.projectpl .plsummary { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px; margin-bottom: 12px; }
+.projectpl .plcard { background: #fff; border: 1px solid #e2e8f0; border-radius: 12px; padding: 14px; display: flex; flex-direction: column; gap: 4px; }
+.projectpl .plcard small { font-size: 10.5px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; color: #64748b; }
+.projectpl .plcard b { font-size: 19px; font-weight: 800; color: #0f172a; }
+.projectpl .plcard span { font-size: 11.5px; color: #64748b; }
+.projectpl .plcard.total { background: #f8fafc; }
+.projectpl .plcard.profit.pos { border-color: #86efac; background: #f0fdf4; }
+.projectpl .plcard.profit.pos b { color: #047857; }
+.projectpl .plcard.profit.neg { border-color: #fca5a5; background: #fef2f2; }
+.projectpl .plcard.profit.neg b { color: #b91c1c; }
+.projectpl .plnote { font-size: 12.5px; color: #92400e; background: #fffbeb; border: 1px solid #fde68a; border-radius: 8px; padding: 8px 12px; margin: 0 0 12px; }
+.projectpl .plcategories { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 14px; }
+.projectpl .plcategories span { font-size: 12px; background: #f1f5f9; border-radius: 999px; padding: 4px 10px; color: #334155; }
+.projectpl .plform { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 10px; background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 12px; padding: 14px; margin-bottom: 14px; }
+.projectpl .plform label { display: flex; flex-direction: column; gap: 4px; font-size: 12px; font-weight: 600; color: #475569; }
+.projectpl .plform input, .projectpl .plform select { border: 1px solid #cbd5e1; border-radius: 8px; height: 36px; background: #fff; }
+.projectpl .plform footer { grid-column: 1 / -1; display: flex; justify-content: flex-end; }
+.projectpl .plerr { grid-column: 1 / -1; color: #b91c1c; font-size: 12.5px; }
+.projectpl .expense-right { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; }
+.projectpl .expense-notcounted { opacity: 0.7; }
+.projectpl .expense-notcounted strong { text-decoration: line-through dotted; }
+.projectpl .btn-primary { background: linear-gradient(135deg, #0284c7 0%, #0369a1 100%); color: #fff; border: 1px solid transparent; border-radius: 8px; padding: 8px 14px; font-weight: 600; cursor: pointer; }
+.projectpl .btn-primary:disabled { opacity: 0.6; cursor: wait; }
+.projectpl .projectcardslist { display: flex; flex-direction: column; gap: 8px; }
+.projectpl .projectcardslist article { display: flex; justify-content: space-between; align-items: center; gap: 12px; background: #fff; border: 1px solid #e2e8f0; border-radius: 10px; padding: 12px 14px; }
+.projectpl .projectcardslist article > span:first-child { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.projectpl .projectcardslist article > span:first-child b { font-size: 13.5px; color: #0f172a; }
+.projectpl .projectcardslist article > span:first-child small { font-size: 12px; color: #64748b; }
+.projectpl .expense-right strong { font-size: 15px; color: #0f172a; }
+.projectpl .expense-right em { font-style: normal; font-size: 11px; font-weight: 700; padding: 2px 8px; border-radius: 999px; background: #f1f5f9; color: #475569; }
+.projectpl .expense-right em.status-approved, .projectpl .expense-right em.status-reimbursed, .projectpl .expense-right em.status-reimbursement-pending { background: #dcfce7; color: #166534; }
+@media (max-width: 640px) {
+  .projectpl .plsummary { grid-template-columns: 1fr 1fr; }
+  .projectpl .plcard.profit { grid-column: 1 / -1; }
+}
