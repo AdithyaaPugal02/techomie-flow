@@ -118,6 +118,7 @@ const configs: Record<string, Config> = {
     columns: [
       "project_id",
       "quotation_id",
+      "customer_id",
       "date",
       "amount",
       "mode",
@@ -372,11 +373,21 @@ export async function POST(req: Request) {
     if (entity === "projects")
       Object.assign(extra, { created_at: now, updated_at: now });
     if (entity === "materials") extra.updated_at = now;
-    if (entity === "payments")
+    if (entity === "payments") {
       Object.assign(extra, {
         created_at: now,
         received_by: values.received_by || user.id,
       });
+      // Every payment belongs to a customer, so it shows on their statement.
+      if (!values.customer_id && values.project_id) {
+        const pr = await env.DB.prepare("SELECT customer_id FROM projects WHERE id=?").bind(values.project_id).first<{ customer_id: number }>();
+        if (pr?.customer_id) values.customer_id = pr.customer_id;
+      }
+      if (!values.customer_id && values.quotation_id) {
+        const q = await env.DB.prepare("SELECT customer_id FROM quotations WHERE id=?").bind(values.quotation_id).first<{ customer_id: number }>();
+        if (q?.customer_id) values.customer_id = q.customer_id;
+      }
+    }
     if (entity === "expenses") {
       extra.created_at = now;
       if (values.project_id !== undefined) {

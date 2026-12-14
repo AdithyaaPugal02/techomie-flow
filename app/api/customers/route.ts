@@ -1,6 +1,7 @@
 import { env } from "cloudflare:workers";
 import { requireUser } from "../../../lib/auth";
 import { customerCode } from "../../../lib/identifiers";
+import { loadCustomerLedger } from "../../../lib/customer-ledger";
 type R = Record<string, any>;
 const t = () => new Date().toISOString();
 const log = (u: string, a: string, id: string) =>
@@ -117,6 +118,9 @@ export async function GET(req: Request) {
     // TECHOMIE'S PRIMARY CUSTOMER DATABASE (Admin, CRM, Sales, Tech)
     // -------------------------------------------------------------
     if (id) {
+      // Every receipt for the customer: invoice payments, project payments and advances.
+      const ledger = await loadCustomerLedger(Number(id)).catch(() => null);
+      const ledgerReceived = ledger ? ledger.payments.reduce((a, x) => a + Number(x.amount || 0), 0) : null;
       try {
         const consolidated = await env.DB.prepare(`
           SELECT
@@ -139,7 +143,7 @@ export async function GET(req: Request) {
         if (consolidated && consolidated.customer) {
           const c = consolidated.customer;
           const inv = consolidated.invoices || [];
-          const received = inv.reduce((a: number, x: any) => a + Number(x.paid || 0), 0);
+          const received = ledgerReceived ?? inv.reduce((a: number, x: any) => a + Number(x.paid || 0), 0);
           const invoiced = inv
             .filter((x: any) => x.status !== "Draft" && x.status !== "Cancelled")
             .reduce((a: number, x: any) => a + Number(x.grand_total || 0), 0);
@@ -155,7 +159,7 @@ export async function GET(req: Request) {
               balance: Math.max(0, Number(x.grand_total) - Number(x.paid)),
             })),
             projects: consolidated.projects || [],
-            payments: consolidated.payments || [],
+            payments: ledger?.payments || consolidated.payments || [],
             warranties: consolidated.warranties || [],
             service: consolidated.service || [],
             amc: consolidated.amc || [],
@@ -171,9 +175,14 @@ export async function GET(req: Request) {
               invoiced,
               received,
               pending: Math.max(0, invoiced - received),
-              overdue: inv
-                .filter((x: any) => x.status !== "Paid" && String(x.due_date || "9999") < new Date().toISOString().slice(0, 10))
-                .reduce((a: number, x: any) => a + Math.max(0, Number(x.grand_total) - Number(x.paid)), 0),
+              advance: Math.max(0, received - invoiced),
+              // Capped at the pending balance: advances not tied to an invoice still reduce what is overdue.
+              overdue: Math.min(
+                Math.max(0, invoiced - received),
+                inv
+                  .filter((x: any) => !["Paid", "Draft", "Cancelled"].includes(x.status) && String(x.due_date || "9999") < new Date().toISOString().slice(0, 10))
+                  .reduce((a: number, x: any) => a + Math.max(0, Number(x.grand_total) - Number(x.paid)), 0),
+              ),
               activeProjects: (consolidated.projects || []).filter((x: any) => x.status !== "Completed").length,
               completedProjects: (consolidated.projects || []).filter((x: any) => x.status === "Completed").length,
               openService: (consolidated.service || []).filter((x: any) => !["Closed", "Resolved", "Completed"].includes(String(x.status))).length,
@@ -247,7 +256,7 @@ export async function GET(req: Request) {
         ),
       ]);
       const inv = invoices.results,
-        received = inv.reduce((a, x) => a + Number(x.paid || 0), 0),
+        received = ledgerReceived ?? inv.reduce((a, x) => a + Number(x.paid || 0), 0),
         invoiced = inv
           .filter((x) => x.status !== "Draft" && x.status !== "Cancelled")
           .reduce((a, x) => a + Number(x.grand_total || 0), 0);
@@ -262,7 +271,7 @@ export async function GET(req: Request) {
           balance: Math.max(0, Number(x.grand_total) - Number(x.paid)),
         })),
         projects: projects.results,
-        payments: payments.results,
+        payments: ledger?.payments || payments.results,
         warranties: warranties.results,
         service: service.results,
         amc: amc.results,
@@ -282,17 +291,21 @@ export async function GET(req: Request) {
           invoiced,
           received,
           pending: Math.max(0, invoiced - received),
-          overdue: inv
-            .filter(
-              (x) =>
-                x.status !== "Paid" &&
-                String(x.due_date || "9999") <
-                  new Date().toISOString().slice(0, 10),
-            )
-            .reduce(
-              (a, x) => a + Math.max(0, Number(x.grand_total) - Number(x.paid)),
-              0,
-            ),
+          advance: Math.max(0, received - invoiced),
+          overdue: Math.min(
+            Math.max(0, invoiced - received),
+            inv
+              .filter(
+                (x) =>
+                  !["Paid", "Draft", "Cancelled"].includes(String(x.status)) &&
+                  String(x.due_date || "9999") <
+                    new Date().toISOString().slice(0, 10),
+              )
+              .reduce(
+                (a, x) => a + Math.max(0, Number(x.grand_total) - Number(x.paid)),
+                0,
+              ),
+          ),
           activeProjects: projects.results.filter(
             (x) => x.status !== "Completed",
           ).length,
@@ -333,7 +346,7 @@ export async function GET(req: Request) {
     }
     const rows = (
       await env.DB.prepare(
-        `SELECT c.*,u.name assigned_name,(SELECT COUNT(*) FROM customer_sites s WHERE s.customer_id=c.id AND s.archived=0)site_count,(SELECT COUNT(*) FROM projects pr WHERE pr.customer_id=c.id AND pr.archived=0)project_count,(SELECT COALESCE(SUM(i.grand_total),0) FROM tax_invoices i WHERE i.customer_id=c.id AND i.status NOT IN('Draft','Cancelled'))invoiced,(SELECT COALESCE(SUM(p.amount),0)FROM invoice_payments p JOIN tax_invoices i ON i.id=p.invoice_id WHERE i.customer_id=c.id)received FROM customers c LEFT JOIN users u ON u.id=c.assigned_to WHERE ${where.join(" AND ")} ORDER BY c.created_at DESC LIMIT 500`,
+        `SELECT c.*,u.name assigned_name,(SELECT COUNT(*) FROM customer_sites s WHERE s.customer_id=c.id AND s.archived=0)site_count,(SELECT COUNT(*) FROM projects pr WHERE pr.customer_id=c.id AND pr.archived=0)project_count,(SELECT COALESCE(SUM(i.grand_total),0) FROM tax_invoices i WHERE i.customer_id=c.id AND i.status NOT IN('Draft','Cancelled'))invoiced,((SELECT COALESCE(SUM(p.amount),0)FROM invoice_payments p JOIN tax_invoices i ON i.id=p.invoice_id WHERE i.customer_id=c.id)+(SELECT COALESCE(SUM(p.amount),0)FROM payments p WHERE p.archived=0 AND p.customer_id=c.id))received FROM customers c LEFT JOIN users u ON u.id=c.assigned_to WHERE ${where.join(" AND ")} ORDER BY c.created_at DESC LIMIT 500`,
       )
         .bind(...args)
         .all<R>()

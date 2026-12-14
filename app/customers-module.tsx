@@ -1,5 +1,6 @@
 "use client";
 import { useEffect, useMemo, useRef, useState } from "react";
+import CustomerStatement from "./customer-statement";
 type R = Record<string, any>;
 
 const money = (v: any) =>
@@ -97,12 +98,22 @@ const tabs = [
   "Quotations",
   "Invoices",
   "Payments",
+  "Statement",
   "Warranty & Service",
   "Documents",
   "Notes",
   "Activity",
 ];
 const dealerTabs = ["Overview", "Contacts", "Projects", "Quotations", "Invoices", "Notes"];
+const payModes = ["UPI", "Bank Transfer", "Cash", "Cheque", "Card", "Other"];
+const todayIso = () => {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+};
+const blankPay = () => ({ applyTo: "account", invoiceId: "", projectId: "", amount: "", date: todayIso(), mode: "UPI", reference: "", notes: "" });
+/** Finalised invoices that still have money due. */
+const openInvoices = (d: R | null) =>
+  ((d?.invoices || []) as R[]).filter((x) => x.number && x.status !== "Draft" && x.status !== "Cancelled" && Number(x.balance) > 0);
 
 /** Converts a customer row from the API into the camelCase shape the form uses. */
 const toForm = (c: R): R => ({
@@ -184,6 +195,10 @@ export default function CustomersModule({
     [showMerge, setShowMerge] = useState(false),
     [mergeSource, setMergeSource] = useState(""),
     [uploadBusy, setUploadBusy] = useState(false),
+    [showPay, setShowPay] = useState(false),
+    [payForm, setPayForm] = useState<R>(blankPay),
+    [payBusy, setPayBusy] = useState(false),
+    [payError, setPayError] = useState(""),
     [msg, setMsg] = useState<{ text: string; kind: "ok" | "error" } | null>(null);
   const loadSeq = useRef(0);
   const say = (text: string, kind: "ok" | "error" = "ok") => setMsg({ text, kind });
@@ -226,7 +241,8 @@ export default function CustomersModule({
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== "Escape") return;
-      if (formMode) setFormMode("");
+      if (showPay) setShowPay(false);
+      else if (formMode) setFormMode("");
       else if (showSite) setShowSite(false);
       else if (showContact) setShowContact(false);
       else if (showNote) setShowNote(false);
@@ -235,7 +251,7 @@ export default function CustomersModule({
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [formMode, showSite, showContact, showNote, showMerge, detail]);
+  }, [showPay, formMode, showSite, showContact, showNote, showMerge, detail]);
 
   const sorted = useMemo(() => {
     const list = [...rows];
@@ -412,6 +428,53 @@ export default function CustomersModule({
       setShowNote(false);
       setNoteContent("");
       setTab("Notes");
+    }
+  };
+  const openPay = (invoiceId?: string) => {
+    const inv = invoiceId ? openInvoices(detail).find((x) => String(x.id) === invoiceId) : null;
+    setPayForm(inv ? { ...blankPay(), applyTo: "invoice", invoiceId: String(inv.id), amount: String(inv.balance) } : blankPay());
+    setPayError("");
+    setShowPay(true);
+  };
+  const savePay = async () => {
+    if (!detail?.customer?.id) return;
+    const f = payForm;
+    if (!(Number(f.amount) > 0)) return setPayError("Enter the amount received");
+    if (f.applyTo === "invoice" && !f.invoiceId) return setPayError("Choose the invoice this payment is for");
+    if (f.applyTo === "project" && !f.projectId) return setPayError("Choose the project this payment is for");
+    if (f.mode !== "Cash" && !String(f.reference).trim()) return setPayError("Enter the transaction / UTR / cheque number");
+    setPayBusy(true);
+    setPayError("");
+    try {
+      const r = await fetch("/api/customers/payments", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ ...f, customerId: detail.customer.id, amount: Number(f.amount) }),
+      });
+      const d = await r.json().catch(() => ({}));
+      if (!r.ok) return setPayError(d.error || "Unable to record the payment");
+      setShowPay(false);
+      say(`Payment of ${money(f.amount)} recorded`);
+      await open(detail.customer.id, true);
+      load();
+    } catch (e: any) {
+      setPayError(e?.message || "Network error while saving the payment");
+    } finally {
+      setPayBusy(false);
+    }
+  };
+  const deletePayment = async (x: R) => {
+    if (!detail?.customer?.id) return;
+    if (!confirm(`Delete the ${money(x.amount)} payment from ${fmtDate(x.date)}? Invoice balances and the statement will be updated.`)) return;
+    try {
+      const r = await fetch(`/api/customers/payments?${new URLSearchParams({ id: String(x.id), source: String(x.source || "account") })}`, { method: "DELETE" });
+      const d = await r.json().catch(() => ({}));
+      if (!r.ok) return say(d.error || "Unable to delete the payment", "error");
+      say("Payment deleted");
+      await open(detail.customer.id, true);
+      load();
+    } catch (e: any) {
+      say(e?.message || "Network error while deleting the payment", "error");
     }
   };
   const upload = async (file: File) => {
@@ -792,7 +855,7 @@ export default function CustomersModule({
                     <button type="button" onClick={() => onNavigate("Leads")}>Lead</button>
                     <button type="button" onClick={() => onNavigate("Quotations", { customerId: String(c.id), action: "create" })}>Quotation</button>
                     <button type="button" onClick={() => onNavigate("Invoices", { action: "create" })}>Invoice</button>
-                    <button type="button" onClick={() => onNavigate("Payments")}>Payment</button>
+                    <button type="button" onClick={() => openPay()}>Payment</button>
                   </div>
                 )}
                 {role === "dealer" && (
@@ -814,10 +877,10 @@ export default function CustomersModule({
               </div>
             )}
             <nav>
-              {(role === "dealer" ? dealerTabs : tabs).map((x) => (
+              {(role === "dealer" ? dealerTabs : role === "technician" ? tabs.filter((t) => t !== "Statement" && t !== "Payments") : tabs).map((x) => (
                 <button key={x} type="button" className={tab === x ? "active" : ""} onClick={() => setTab(x)}>
                   {x}
-                  {x !== "Overview" && x !== "Activity" && tabCount(x) > 0 && <i>{tabCount(x)}</i>}
+                  {x !== "Overview" && x !== "Activity" && x !== "Statement" && tabCount(x) > 0 && <i>{tabCount(x)}</i>}
                 </button>
               ))}
             </nav>
@@ -833,6 +896,8 @@ export default function CustomersModule({
                 addSite={addSite}
                 addNote={addNote}
                 setTab={setTab}
+                openPay={openPay}
+                deletePayment={isAdmin ? deletePayment : undefined}
               />
             </main>
           </aside>
@@ -994,6 +1059,120 @@ export default function CustomersModule({
               <button type="button" onClick={() => setShowNote(false)}>Cancel</button>
               <button type="submit" className="primary" disabled={noteBusy || !noteContent.trim()}>
                 {noteBusy ? "Saving…" : "Save note"}
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+
+      {showPay && detail && (
+        <div className="modalback custmodalback" onClick={(e) => e.target === e.currentTarget && !payBusy && setShowPay(false)}>
+          <form
+            className="customermodal paymodal"
+            onSubmit={(e) => {
+              e.preventDefault();
+              savePay();
+            }}
+          >
+            <header>
+              <div>
+                <small>Record payment</small>
+                <h2>Payment from {nameOf(detail.customer)}</h2>
+              </div>
+              <button type="button" aria-label="Close" onClick={() => setShowPay(false)}>×</button>
+            </header>
+            <div className="customerform two">
+              <div className="wide">
+                <span className="paylabel">What is this payment for?</span>
+                <div className="payapply">
+                  {[
+                    ["account", "Advance / on account", "Not tied to an invoice yet"],
+                    ["invoice", "Against an invoice", openInvoices(detail).length ? `${openInvoices(detail).length} unpaid` : "No unpaid invoices"],
+                    ["project", "For a project", (detail.projects || []).length ? `${detail.projects.length} project${detail.projects.length === 1 ? "" : "s"}` : "No projects"],
+                  ].map(([k, l, sub]) => (
+                    <button
+                      key={k}
+                      type="button"
+                      className={payForm.applyTo === k ? "on" : ""}
+                      disabled={(k === "invoice" && !openInvoices(detail).length) || (k === "project" && !(detail.projects || []).length)}
+                      onClick={() => setPayForm({ ...payForm, applyTo: k, invoiceId: "", projectId: "" })}
+                    >
+                      <b>{l}</b>
+                      <small>{sub}</small>
+                    </button>
+                  ))}
+                </div>
+              </div>
+              {payForm.applyTo === "invoice" && (
+                <label className="wide">
+                  <span>Invoice *</span>
+                  <select
+                    value={payForm.invoiceId}
+                    onChange={(e) => {
+                      const inv = openInvoices(detail).find((x) => String(x.id) === e.target.value);
+                      setPayForm({ ...payForm, invoiceId: e.target.value, amount: inv ? String(inv.balance) : payForm.amount });
+                    }}
+                  >
+                    <option value="">Choose an invoice…</option>
+                    {openInvoices(detail).map((x) => (
+                      <option key={x.id} value={x.id}>
+                        {x.number} · {fmtDate(x.invoice_date)} · {money(x.balance)} due
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              )}
+              {payForm.applyTo === "project" && (
+                <label className="wide">
+                  <span>Project *</span>
+                  <select value={payForm.projectId} onChange={(e) => setPayForm({ ...payForm, projectId: e.target.value })}>
+                    <option value="">Choose a project…</option>
+                    {(detail.projects || []).map((x: R) => (
+                      <option key={x.id} value={x.id}>
+                        {x.title || x.name || x.code || x.id}
+                        {x.site_name ? ` · ${x.site_name}` : ""}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              )}
+              <label>
+                <span>Amount received (₹) *</span>
+                <input autoFocus type="number" inputMode="decimal" min="0" step="0.01" value={payForm.amount} onChange={(e) => setPayForm({ ...payForm, amount: e.target.value })} />
+                {payForm.applyTo === "invoice" && payForm.invoiceId && (() => {
+                  const inv = openInvoices(detail).find((x) => String(x.id) === payForm.invoiceId);
+                  return inv ? (
+                    <span className="paydue">
+                      Balance due {money(inv.balance)}
+                      {String(inv.balance) !== payForm.amount && <button type="button" onClick={() => setPayForm({ ...payForm, amount: String(inv.balance) })}>Use full amount</button>}
+                    </span>
+                  ) : null;
+                })()}
+              </label>
+              <label>
+                <span>Payment date *</span>
+                <input type="date" max={todayIso()} value={payForm.date} onChange={(e) => setPayForm({ ...payForm, date: e.target.value })} />
+              </label>
+              <label>
+                <span>Payment mode *</span>
+                <select value={payForm.mode} onChange={(e) => setPayForm({ ...payForm, mode: e.target.value })}>
+                  {payModes.map((x) => <option key={x}>{x}</option>)}
+                </select>
+              </label>
+              <label>
+                <span>{payForm.mode === "Cheque" ? "Cheque number" : "Transaction / UTR reference"}{payForm.mode !== "Cash" ? " *" : ""}</span>
+                <input value={payForm.reference} placeholder={payForm.mode === "Cash" ? "Optional for cash" : ""} onChange={(e) => setPayForm({ ...payForm, reference: e.target.value })} />
+              </label>
+              <label className="wide">
+                <span>Notes</span>
+                <textarea rows={2} value={payForm.notes} placeholder="e.g. 50% advance for automation work" onChange={(e) => setPayForm({ ...payForm, notes: e.target.value })} />
+              </label>
+            </div>
+            {payError && <div className="payerror" role="alert">{payError}</div>}
+            <div className="customeractions">
+              <button type="button" disabled={payBusy} onClick={() => setShowPay(false)}>Cancel</button>
+              <button type="submit" className="primary" disabled={payBusy || !(Number(payForm.amount) > 0)}>
+                {payBusy ? "Saving…" : `Record ${Number(payForm.amount) > 0 ? money(payForm.amount) : "payment"}`}
               </button>
             </div>
           </form>
@@ -1210,6 +1389,7 @@ const summaryLabels: Record<string, [string, string, boolean]> = {
   invoiced: ["Invoiced", "Invoices", true],
   received: ["Received", "Payments", true],
   pending: ["Pending", "Invoices", true],
+  advance: ["Advance in credit", "Payments", true],
   overdue: ["Overdue", "Invoices", true],
 };
 const actionLabel = (a: any) =>
@@ -1228,6 +1408,8 @@ function CustomerTab({
   addSite,
   addNote,
   setTab,
+  openPay,
+  deletePayment,
 }: {
   tab: string;
   d: R;
@@ -1239,11 +1421,13 @@ function CustomerTab({
   addSite: () => void;
   addNote: () => void;
   setTab: (t: string) => void;
+  openPay: (invoiceId?: string) => void;
+  deletePayment?: (x: R) => void;
 }) {
   const c = d.customer || {};
   if (tab === "Overview") {
-    const keys = Object.keys(d.summary || {}).filter((k) => summaryLabels[k]);
-    const order = ["quoted", "accepted", "invoiced", "received", "pending", "overdue", "sites", "activeProjects", "completedProjects", "openService"];
+    const keys = Object.keys(d.summary || {}).filter((k) => summaryLabels[k] && (k !== "advance" || Number(d.summary[k]) > 0));
+    const order = ["quoted", "accepted", "invoiced", "received", "pending", "advance", "overdue", "sites", "activeProjects", "completedProjects", "openService"];
     keys.sort((a, b) => order.indexOf(a) - order.indexOf(b));
     const line = (label: string, value: any, href?: string) => (
       <div className="kv">
@@ -1387,19 +1571,28 @@ function CustomerTab({
       sub: [fmtDate(x.invoice_date), x.due_date && `Due ${fmtDate(x.due_date)}`, Number(x.balance) > 0 && `Balance ${money(x.balance)}`].filter(Boolean).join(" · "),
       amount: x.grand_total,
       onOpen: role === "dealer" ? undefined : open("Invoices", x.id),
+      actions: canEdit && role !== "dealer" && x.number && x.status !== "Cancelled" && Number(x.balance) > 0 ? (
+        <button type="button" className="mini" onClick={(e) => { e.stopPropagation(); openPay(String(x.id)); }}>Record payment</button>
+      ) : null,
     }));
     add = canEdit && role !== "dealer" ? () => openModule("Invoices", { action: "create" }) : null;
     addLabel = "Create invoice";
   } else if (tab === "Payments") {
     items = (d.payments || []).map((x: R) => ({
-      key: x.id,
+      key: `${x.source || "p"}-${x.id}`,
       tag: x.mode || "Payment",
       title: x.kind || "Payment",
-      sub: [fmtDate(x.date), x.reference && `Ref ${x.reference}`, x.notes].filter(Boolean).join(" · "),
+      sub: [fmtDate(x.date), x.reference && `Ref ${x.reference}`, x.received_by_name && `By ${x.received_by_name}`, x.notes].filter(Boolean).join(" · "),
       amount: x.amount,
+      onOpen: x.source === "invoice" && x.invoice_id ? open("Invoices", x.invoice_id) : undefined,
+      actions: deletePayment && canEdit ? (
+        <button type="button" className="mini danger" onClick={(e) => { e.stopPropagation(); deletePayment(x); }}>Delete</button>
+      ) : null,
     }));
-    add = canEdit ? () => openModule("Payments") : null;
+    add = canEdit ? () => openPay() : null;
     addLabel = "Record payment";
+  } else if (tab === "Statement") {
+    return <CustomerStatement customerId={c.id} canRecord={canEdit} onRecordPayment={() => openPay()} />;
   } else if (tab === "Warranty & Service") {
     items = [
       ...(d.warranties || []).map((x: R) => ({
