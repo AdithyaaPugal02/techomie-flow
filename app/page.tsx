@@ -475,6 +475,12 @@ export default function Home() {
           fetch("/api/auth/status")
             .then((r) => r.json())
             .then((d) => {
+              // Back to a shared quotation link the dealer opened before signing in.
+              const next = new URLSearchParams(window.location.search).get("next") || "";
+              if (d.user && /^\/quotations\/shared\/[\w.-]+$/.test(next)) {
+                window.location.href = next;
+                return;
+              }
               setAuth({ loading: false, setupRequired: false, user: d.user });
               if (d.user?.role === "dealer") {
                 const requested = new URLSearchParams(window.location.search).get("module");

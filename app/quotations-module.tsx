@@ -12,6 +12,7 @@ import {
 import { createPortal } from "react-dom";
 import CustomerPicker from "./customer-picker";
 import { additionalDiscountAmount, additionalDiscountLabel, readAdditionalDiscount } from "../lib/quote-discount";
+import { ensureDealerCompany, TECHOMIE_COMPANY_DETAILS } from "../lib/dealer-company";
 type R = Record<string, any>;
 
 export const resolveImageUrl = (v?: string | null) => {
@@ -374,29 +375,7 @@ function QuickEditContact({
   );
 }
 
-export const DEFAULT_COMPANY_DETAILS: Record<string, string> = {
-  displayName: "Techomie Smart Devices",
-  legalName: "Techomie Smart Devices Private Limited",
-  brandName: "Techomie",
-  tagline: "Smart Homes • Security • Automation • Gate Automation",
-  phone: "07598883121",
-  whatsapp: "07598883121",
-  email: "info.techomie@gmail.com",
-  website: "https://www.techomie.com/",
-  address: "356/2, Church Rd, Sri Murugan Nagar, Phase II, Cheran ma Nagar",
-  city: "Coimbatore",
-  state: "Tamil Nadu",
-  pincode: "641048",
-  country: "India",
-  gstin: "33GIMPP4721H1Z2",
-  bankAccountName: "Techomie Smart Devices",
-  bankName: "Bank of India",
-  bankAccountNumber: "824320110000389",
-  bankIfsc: "BKID0008243",
-  bankBranch: "Peelamedu, Coimbatore",
-  accountType: "Current Account",
-  upiId: "7598883121@ybl",
-};
+export const DEFAULT_COMPANY_DETAILS: Record<string, string> = TECHOMIE_COMPANY_DETAILS;
 
 export function isPhliptonItem(item: any): boolean {
   if (!item) return false;
@@ -467,6 +446,117 @@ export function getDealerItemDiscount(item: any, dealerTier: string = "sub_deale
     return quoteGrossValue > 200000 ? 25 : 20;
   }
   return 0;
+}
+
+// Staff: the link a dealer opens to copy this quotation into their own
+// account, with the dealer copies made from it so far.
+function DealerShareModal({ quote, onClose }: { quote: R; onClose: () => void }) {
+  const [share, setShare] = useState<R | null>(null),
+    [copies, setCopies] = useState<R[]>([]),
+    [busy, setBusy] = useState(true),
+    [note, setNote] = useState("");
+  const link = share?.token && typeof window !== "undefined" ? `${window.location.origin}/quotations/shared/${share.token}` : "";
+  const call = async (action: string, extra: R = {}) => {
+    setBusy(true);
+    setNote("");
+    try {
+      const r = await fetch("/api/quotations/share", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ action, id: quote.id, ...extra }),
+      });
+      const d = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(d.error || "Unable to update the link");
+      setShare(d.share);
+      if (action === "revoke") setNote("Link stopped. Dealers who open it now see that it is no longer active.");
+      if (extra.renew) setNote("New link made. The old link no longer works.");
+    } catch (e) {
+      setNote(e instanceof Error ? e.message : "Unable to update the link");
+    } finally {
+      setBusy(false);
+    }
+  };
+  useEffect(() => {
+    let off = false;
+    fetch(`/api/quotations/share?id=${quote.id}`)
+      .then((r) => r.json())
+      .then((d) => {
+        if (off) return;
+        setCopies(d.copies || []);
+        if (d.share) {
+          setShare(d.share);
+          setBusy(false);
+        } else call("share");
+      })
+      .catch(() => !off && setBusy(false));
+    return () => {
+      off = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- load once per quotation
+  }, [quote.id]);
+  const copyLink = async () => {
+    try {
+      await navigator.clipboard.writeText(link);
+      setNote("Link copied. Paste it in WhatsApp or email to your dealer.");
+    } catch {
+      setNote("Select the link and copy it.");
+    }
+  };
+  const whatsapp = `https://wa.me/?text=${encodeURIComponent(`Quotation ${quote.number} – open this link and copy it into your dealer account: ${link}`)}`;
+  return createPortal(
+    <div className="qcc-backdrop qdshare-backdrop" role="presentation" onClick={onClose} onKeyDown={(e) => e.key === "Escape" && onClose()}>
+      {/* eslint-disable-next-line jsx-a11y/no-noninteractive-element-interactions -- keeps clicks inside the dialog from closing it */}
+      <div className="qcc-dialog qdshare" role="dialog" aria-modal="true" aria-label="Share with a dealer" tabIndex={-1} onClick={(e) => e.stopPropagation()} onKeyDown={(e) => e.key !== "Escape" && e.stopPropagation()}>
+        <header>
+          <div>
+            <small>{quote.number}</small>
+            <h2>Share with a dealer</h2>
+          </div>
+          <button type="button" onClick={onClose} aria-label="Close">✕</button>
+        </header>
+        <p>
+          A signed-in dealer who opens this link sees the items and prices (never your buying cost) and can copy the
+          quotation into their own account. Their copy carries their company name, logo and bank details, and their own
+          discounts. This quotation is not changed.
+        </p>
+        {share ? (
+          <>
+            <div className="qdshare-link">
+              <input readOnly value={link} onFocus={(e) => e.currentTarget.select()} />
+              <button type="button" className="primary" onClick={copyLink} disabled={busy}>Copy link</button>
+            </div>
+            <div className="qdshare-actions">
+              <a href={whatsapp} target="_blank" rel="noreferrer">Send on WhatsApp</a>
+              <a href={link} target="_blank" rel="noreferrer">Open as dealer sees it</a>
+              <button type="button" onClick={() => call("share", { renew: true })} disabled={busy}>New link</button>
+              <button type="button" className="danger" onClick={() => call("revoke")} disabled={busy}>Stop sharing</button>
+            </div>
+          </>
+        ) : (
+          <div className="qdshare-actions">
+            <button type="button" className="primary" onClick={() => call("share")} disabled={busy}>{busy ? "Making link…" : "Make dealer link"}</button>
+          </div>
+        )}
+        {note && <p className="qdshare-note">{note}</p>}
+        <section>
+          <h3>Dealer copies ({copies.length})</h3>
+          {copies.length ? (
+            <ul>
+              {copies.map((c, i) => (
+                <li key={i}>
+                  <b>{c.company}</b>
+                  <span>{c.number} · {c.status} · {new Date(c.created_at).toLocaleDateString("en-IN")}</span>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <small>No dealer has copied it yet.</small>
+          )}
+        </section>
+      </div>
+    </div>,
+    document.body,
+  );
 }
 
 function QuickEditCompanyDetails({
@@ -1445,6 +1535,7 @@ function QuoteWorkspace({
     [viewDesign, setViewDesign] = useState(""),
     [pdfGenerating, setPdfGenerating] = useState(false),
     [showCompanyModal, setShowCompanyModal] = useState(false),
+    [showDealerShare, setShowDealerShare] = useState(false),
     [localCustomers, setLocalCustomers] = useState<R[]>([]),
     [localSites, setLocalSites] = useState<R[]>([]),
     [localFilters, setLocalFilters] = useState<R>({});
@@ -1547,13 +1638,13 @@ function QuoteWorkspace({
   useEffect(() => {
     if (role === "dealer" && dealerCompany && Object.keys(dealerCompany).length > 0 && !id) {
       setSnap((prev) => {
-        if (!prev.company || prev.company.displayName === DEFAULT_COMPANY_DETAILS.displayName) {
-          return { ...prev, company: { ...DEFAULT_COMPANY_DETAILS, ...dealerCompany } };
+        if (!prev.company?.dealer) {
+          return { ...prev, company: ensureDealerCompany(prev.company, dealerCompany, currentUser || {}) };
         }
         return prev;
       });
     }
-  }, [dealerCompany, role, id]);
+  }, [dealerCompany, role, id, currentUser]);
   const change = (next: R) => {
     setSnap(next);
     setDirty(true);
@@ -1923,6 +2014,9 @@ function QuoteWorkspace({
     };
   return (
     <div className="qworkspace">
+      {showDealerShare && quote?.id && (
+        <DealerShareModal quote={quote} onClose={() => setShowDealerShare(false)} />
+      )}
       {showCompanyModal && (
         <QuickEditCompanyDetails
           snap={snap}
@@ -2068,6 +2162,17 @@ function QuoteWorkspace({
           <button onClick={() => cloneThis()} title="Copy this quotation into a new draft quotation with its own number">
             ⧉ Clone
           </button>
+          {role !== "dealer" && !quote.dealer_id && (
+            <button
+              onClick={async () => {
+                if (dirty) await persist();
+                setShowDealerShare(true);
+              }}
+              title="Send a link so a dealer can copy this quotation into their own account"
+            >
+              🔗 Share with dealer
+            </button>
+          )}
           {quote.status !== "Converted to Project" && (
             <button onClick={createRevision} title="Keep this version read-only and continue as the next revision">
               ＋ New revision (REV {Number(quote.revision || 0) + 1})
@@ -6045,7 +6150,7 @@ function QuotePaper({ quote, snap, totals }: R) {
   return (
     <article className="qpaper">
       <section className="qcover">
-        <img src={snap.company?.logo || "/techomie-logo.jpg"} alt="Techomie" />
+        {(snap.company?.logo || !snap.company?.dealer) && <img src={snap.company?.logo || "/techomie-logo.jpg"} alt={snap.company?.displayName || "Techomie"} />}
         <small>SMART HOME AUTOMATION PROPOSAL</small>
         <h1>{snap.details?.title}</h1>
         <p>Prepared for {quote.customer_name}</p>
@@ -6201,18 +6306,24 @@ function inWords(num: number): string {
   return res.trim() + " Rupees Only";
 }
 
-function QuotePaperPremium({ quote, snap, totals, branding = {} }: R) {
+function QuotePaperPremium({ quote, snap, totals, branding: companyBranding = {} }: R) {
+  // A dealer's quotation carries the dealer's own details only: no Techomie
+  // fallbacks, header, footer or signature.
+  const dealerDoc = !!snap.company?.dealer,
+    branding: R = dealerDoc ? { ...companyBranding, header: "", footer: "", signature: "" } : companyBranding,
+    fallback = (value: unknown, techomie: string) => String(value || (dealerDoc ? "" : techomie));
   const floors = snap.floors || [],
     rooms = floors.flatMap((floor: R) => floor.rooms || []),
     items = rooms.flatMap((room: R) => room.items || []),
-    company = snap.company?.displayName || snap.company?.legalName || "Techomie Smart Devices",
-    logo = snap.company?.logo || "/techomie-logo.jpg",
-    tagline = snap.company?.tagline || "Smart Homes • Security • Automation • Gate Automation",
-    phone = snap.company?.phone || "07598883121",
-    email = snap.company?.email || "info.techomie@gmail.com",
-    website = snap.company?.website || "https://www.techomie.com/",
-    gstin = snap.company?.gstin || "33GIMPP4721H1Z2",
-    address = [snap.company?.address, snap.company?.city, snap.company?.state, snap.company?.pincode].filter(Boolean).join(", ") || snap.company?.registeredAddress || "356/2, Church Rd, Sri Murugan Nagar, Phase II, Cheran ma Nagar, COIMBATORE 641048",
+    company = snap.company?.displayName || snap.company?.legalName || (dealerDoc ? "Dealership" : "Techomie Smart Devices"),
+    brand = dealerDoc ? snap.company?.brandName || company : "Techomie",
+    logo = fallback(snap.company?.logo, "/techomie-logo.jpg"),
+    tagline = fallback(snap.company?.tagline, "Smart Homes • Security • Automation • Gate Automation"),
+    phone = fallback(snap.company?.phone, "07598883121"),
+    email = fallback(snap.company?.email, "info.techomie@gmail.com"),
+    website = fallback(snap.company?.website, "https://www.techomie.com/"),
+    gstin = fallback(snap.company?.gstin, "33GIMPP4721H1Z2"),
+    address = [snap.company?.address, snap.company?.city, snap.company?.state, snap.company?.pincode].filter(Boolean).join(", ") || fallback(snap.company?.registeredAddress, "356/2, Church Rd, Sri Murugan Nagar, Phase II, Cheran ma Nagar, COIMBATORE 641048"),
     validity = snap.details?.validUntil || quote.valid_until,
     pdfFormat = quotePdfFormat(snap),
     detailed = pdfFormat !== "compact",
@@ -6269,7 +6380,7 @@ function QuotePaperPremium({ quote, snap, totals, branding = {} }: R) {
   const head = (section: string) => (
     <header className="qpdfhead">
       <span>
-        <img src={logo} alt={company} />
+        {logo && <img src={logo} alt={company} />}
         <b>{branding.header || company}</b>
       </span>
       <span>
@@ -7106,7 +7217,7 @@ function estimateBoqRowMm(item: R): number {
       <section className="qcover">
         <div className="qcoverglow" />
         <header>
-          <img src={logo} alt={company} />
+          {logo && <img src={logo} alt={company} />}
           <span>
             <b>{company}</b>
             <small>{tagline}</small>
@@ -7197,7 +7308,7 @@ function estimateBoqRowMm(item: R): number {
           {head("FEATURES & BENEFITS — WHAT YOU GET")}
           <div className="qsectiontitle">
             <small>SOLUTION ARCHITECTURE &amp; VALUE</small>
-            <h2>What You Get With Your Techomie Smart Home</h2>
+            <h2>What You Get With Your {brand} Smart Home</h2>
             <span>
               Personalized features &amp; everyday living experience engineered from your selected configuration
             </span>
@@ -7231,7 +7342,7 @@ function estimateBoqRowMm(item: R): number {
 
           <div className="qfeaturesfooterbar">
             <span>
-              ✦ All hardware modules operate as a single unified ecosystem through the Techomie platform.
+              ✦ All hardware modules operate as a single unified ecosystem through the {brand} platform.
             </span>
           </div>
 
@@ -7242,10 +7353,10 @@ function estimateBoqRowMm(item: R): number {
       {/* SYSTEM CAPABILITIES & THE TECHOMIE ADVANTAGE */}
       {hasAdvantage && (
         <section className="qpaperadvantage">
-          {head("YOUR TECHOMIE ADVANTAGE")}
+          {head(`YOUR ${brand.toUpperCase()} ADVANTAGE`)}
           <div className="qsectiontitle">
             <small>INTELLIGENT ROUTINES &amp; SERVICE ASSURANCE</small>
-            <h2>Your Techomie Advantage &amp; Smart Scenes</h2>
+            <h2>Your {brand} Advantage &amp; Smart Scenes</h2>
             <span>
               Dynamic scene automations and our dedicated end-to-end service commitments
             </span>
@@ -7282,8 +7393,8 @@ function estimateBoqRowMm(item: R): number {
           {/* WHY TECHOMIE? */}
           <div className="qwhytechomieblock">
             <div className="qwhyhead">
-              <div className="qwhybadge">THE TECHOMIE ADVANTAGE</div>
-              <b>Why Techomie?</b>
+              <div className="qwhybadge">THE {brand.toUpperCase()} ADVANTAGE</div>
+              <b>Why {brand}?</b>
               <span>11 Core Service Deliverables Included in Every Project</span>
             </div>
             <div className="qwhygrid">
@@ -7307,7 +7418,7 @@ function estimateBoqRowMm(item: R): number {
             </div>
           </div>
 
-          {foot("Your Techomie Advantage", advantagePageNum, totalPages)}
+          {foot(`Your ${brand} Advantage`, advantagePageNum, totalPages)}
         </section>
       )}
 
@@ -7709,7 +7820,7 @@ function estimateBoqRowMm(item: R): number {
             <b>Installation &amp; Commissioning Policy</b>
             <p>
               {snap.details?.installationScope ||
-                "Installation, configuration, testing and commissioning of the quoted automation products shall be carried out by Techomie. Product-wise installation will be coordinated room-wise and floor-wise. Gate automation installation includes motor mounting and commissioning, with required welding support to be arranged at site. Smart lock installation will be coordinated with the client's carpenter."}
+                "Installation, configuration, testing and commissioning of the quoted automation products shall be carried out by " + brand + ". Product-wise installation will be coordinated room-wise and floor-wise. Gate automation installation includes motor mounting and commissioning, with required welding support to be arranged at site. Smart lock installation will be coordinated with the client's carpenter."}
             </p>
           </div>
         </div>
@@ -7764,7 +7875,7 @@ function estimateBoqRowMm(item: R): number {
           <article className="qwarrantycard">
             <div className="qwarrantybadge"><strong>2+4 YR</strong></div>
             <div>
-              <small>TECHOMIE SMART PRODUCTS</small>
+              <small>{brand.toUpperCase()} SMART PRODUCTS</small>
               <b>2+4 Years Warranty</b>
               <span>2 Years Full Replacement + 4 Years Service Warranty</span>
             </div>
@@ -7793,19 +7904,19 @@ function estimateBoqRowMm(item: R): number {
             </div>
             <div>
               <small>BANK NAME</small>
-              <b>{snap.company?.bankName || "Bank of India"}</b>
+              <b>{fallback(snap.company?.bankName, "Bank of India")}</b>
             </div>
             <div>
               <small>ACCOUNT NUMBER</small>
-              <b>{snap.company?.bankAccountNumber || "824320110000389"}</b>
+              <b>{fallback(snap.company?.bankAccountNumber, "824320110000389")}</b>
             </div>
             <div>
               <small>IFSC CODE</small>
-              <b>{snap.company?.bankIfsc || "BKID0008243"}</b>
+              <b>{fallback(snap.company?.bankIfsc, "BKID0008243")}</b>
             </div>
             <div>
               <small>BRANCH</small>
-              <b>{snap.company?.bankBranch || "Peelamedu, Coimbatore"}</b>
+              <b>{fallback(snap.company?.bankBranch, "Peelamedu, Coimbatore")}</b>
             </div>
             <div>
               <small>ACCOUNT TYPE</small>
@@ -7813,7 +7924,7 @@ function estimateBoqRowMm(item: R): number {
             </div>
             <div>
               <small>UPI ID</small>
-              <b>{snap.company?.upiId || "7598883121@ybl"}</b>
+              <b>{fallback(snap.company?.upiId, "7598883121@ybl")}</b>
             </div>
           </div>
         </div>
@@ -7874,15 +7985,17 @@ function estimateBoqRowMm(item: R): number {
   );
 }
 
-function QuotePaperMinimal({ quote, snap, totals, branding = {} }: R) {
+function QuotePaperMinimal({ quote, snap, totals, branding: companyBranding = {} }: R) {
   const company = snap.company || {},
-    companyName = company.displayName || company.legalName || "Techomie Smart Devices",
-    logo = company.logo || "/techomie-logo.jpg",
+    dealerDoc = !!company.dealer,
+    branding: R = dealerDoc ? { ...companyBranding, header: "", footer: "", signature: "" } : companyBranding,
+    companyName = company.displayName || company.legalName || (dealerDoc ? "Dealership" : "Techomie Smart Devices"),
+    logo = company.logo || (dealerDoc ? "" : "/techomie-logo.jpg"),
     customerName = snap.details?.customerName || snap.details?.customer || quote.customer_name,
     siteName = snap.details?.siteName || snap.details?.site || quote.site_name,
     address = [company.address, company.city, company.state, company.pincode]
       .filter(Boolean)
-      .join(", ") || company.registeredAddress || "356/2, Church Rd, Sri Murugan Nagar, Phase II, Cheran ma Nagar, COIMBATORE 641048",
+      .join(", ") || company.registeredAddress || (dealerDoc ? "" : "356/2, Church Rd, Sri Murugan Nagar, Phase II, Cheran ma Nagar, COIMBATORE 641048"),
     customerAddress = snap.details?.installationAddress || [quote.billing_address, quote.site_address, quote.city, quote.state, quote.pincode].filter(Boolean).join(", "),
     customerPhone = snap.details?.customerPhone || quote.customer_phone || quote.phone,
     customerEmail = snap.details?.customerEmail || quote.customer_email || quote.email,
@@ -7922,7 +8035,7 @@ function QuotePaperMinimal({ quote, snap, totals, branding = {} }: R) {
     <>
       <header className="qminimalhead">
         <span>
-          <img src={logo} alt={companyName} />
+          {logo && <img src={logo} alt={companyName} />}
           <b>{companyName}</b>
         </span>
         <div>

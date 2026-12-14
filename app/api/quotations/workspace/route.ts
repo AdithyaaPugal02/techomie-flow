@@ -7,6 +7,7 @@ import {
   sanitizeTextForCustomerAndDealer,
 } from "../../../../lib/dealer-pricing";
 import { additionalDiscountAmount } from "../../../../lib/quote-discount";
+import { dealershipOf, ensureDealerCompany } from "../../../../lib/dealer-company";
 
 type R = Record<string, any>;
 const now = () => new Date().toISOString();
@@ -361,10 +362,8 @@ export async function PATCH(req: Request) {
           dealerGst += (lineCost * gstRate) / 100;
         }
 
-        if (!snapshot.company || snapshot.company.displayName === "Techomie Smart Devices") {
-          const dealership = perms.dealership;
-          if (dealership) snapshot.company = { ...snapshot.company, ...dealership };
-        }
+        // A dealer's quotation always carries the dealer's own company details.
+        snapshot.company = ensureDealerCompany(snapshot.company, dealershipOf(u), u);
 
         // Additional (quotation-level) discount: off the taxable value, GST reduced pro rata.
         const extraDiscount = additionalDiscountAmount(snapshot, customerTaxable);
