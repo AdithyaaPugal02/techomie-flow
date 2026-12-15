@@ -20,6 +20,7 @@
 @import "./site-visits.css";
 @import "./switch-icon-marker.css";
 @import "./dealer-shared-quote.css";
+@import "./customer-statement.css";
 .authbrand img{width:54px;height:54px;object-fit:contain;border-radius:12px}.brand>img{width:34px;height:34px;object-fit:contain;border-radius:9px;background:#fff}
 .authpage{min-height:100vh;background:#0f1115;display:grid;place-items:center;padding:20px}.authcard{width:min(420px,100%);background:#fff;border-radius:18px;padding:30px;box-shadow:0 30px 80px #0008;display:flex;flex-direction:column;gap:14px}.authbrand{display:flex;align-items:center;gap:11px;margin-bottom:18px}.authbrand b,.authbrand small{display:block}.authbrand b{font-size:14px;letter-spacing:1.5px}.authbrand small{font-size:8px;letter-spacing:2px;color:#727781;margin-top:3px}.authcard>small{color:#1769ff;font-size:8px;letter-spacing:1.4px;font-weight:800}.authcard h1{font-size:27px;margin:0}.authcard p{font-size:11px;color:#747a84;line-height:1.5;margin:0 0 4px}.authcard label{display:flex;flex-direction:column;gap:7px}.authcard label span{font-size:10px;font-weight:700}.authcard input{border:1px solid #dfe2e7;border-radius:8px;padding:11px;outline:none}.authcard input:focus{border-color:#1769ff;box-shadow:0 0 0 3px #1769ff18}.authcard .primary{margin-top:4px}.authcard .forgot{border:0;background:transparent;color:#1769ff;font-size:10px}.authcard>em{font-size:8px;color:#9297a0;text-align:center;font-style:normal}.autherror{background:#fff0f1;color:#c72b37;border-radius:7px;padding:9px;font-size:10px}.logout{margin-left:auto;border:0;background:transparent;color:#8f96a2;font-size:9px;cursor:pointer}.profile i{display:none}
 .heroactions{display:flex;gap:8px}.heroactions>button:not(.primary){border:1px solid #dfe2e7;background:#fff;border-radius:8px;padding:10px 13px;font-size:10px;font-weight:700}.toast{position:fixed;right:24px;top:78px;background:#111318;color:#fff;padding:11px 15px;border-radius:8px;font-size:10px;z-index:20;box-shadow:0 8px 30px #0003}.modalback{position:fixed;inset:0;background:#0c1119a8;display:grid;place-items:center;padding:20px;z-index:50;backdrop-filter:blur(3px)}.modal{background:#fff;width:min(650px,100%);max-height:90vh;overflow:auto;border-radius:16px;box-shadow:0 20px 70px #0005}.modalhead{display:flex;justify-content:space-between;align-items:start;padding:22px 24px;border-bottom:1px solid #e7e9ed}.modalhead small{font-size:8px;letter-spacing:1.3px;color:#1769ff}.modalhead h2{font-size:20px;margin:6px 0 0}.modalhead button{border:0;background:#f1f3f6;border-radius:50%;font-size:20px;width:31px;height:31px}.formgrid{display:grid;grid-template-columns:1fr 1fr;gap:16px;padding:22px 24px}.formgrid label{display:flex;flex-direction:column;gap:7px}.formgrid label.wide{grid-column:1/-1}.formgrid label span{font-size:10px;font-weight:700}.formgrid label span b{color:#e13d45}.formgrid input,.formgrid select,.formgrid textarea{border:1px solid #dfe2e7;border-radius:8px;padding:10px 11px;background:#fff;font:inherit;font-size:11px;outline:none}.formgrid input:focus,.formgrid select:focus,.formgrid textarea:focus{border-color:#1769ff;box-shadow:0 0 0 3px #1769ff18}.formgrid textarea{min-height:75px;resize:vertical}.formerror{color:#d22d38;background:#fff0f1;margin:0 24px;padding:9px;border-radius:6px;font-size:10px}.modalactions{display:flex;justify-content:flex-end;gap:8px;padding:17px 24px;border-top:1px solid #e7e9ed}.modalactions>button:not(.primary){border:1px solid #dfe2e7;background:#fff;border-radius:8px;padding:10px 15px}
@@ -387,18 +388,18 @@
 /* Site-wide screen readability. Print and PDF typography remain independent. */
 @media screen {
   body { font-size: 16px; line-height: 1.55; }
-  .workspace :is(p, small, label, button, input, select, textarea, td, th, li):not(.qpaper *, .taxinvoicepaper *) {
+  .workspace :is(p, small, label, button, input, select, textarea, td, th, li):not(.qpaper *, .taxinvoicepaper *, .stmt-paper *) {
     font-size: 14px !important;
     line-height: 1.45;
   }
-  .workspace article :is(span, small, em):not(.qpaper *, .taxinvoicepaper *),
-  .workspace [class*="row"] :is(span, small, em):not(.qpaper *, .taxinvoicepaper *),
-  .workspace [class*="table"] :is(span, small, em):not(.qpaper *, .taxinvoicepaper *) {
+  .workspace article :is(span, small, em):not(.qpaper *, .taxinvoicepaper *, .stmt-paper *),
+  .workspace [class*="row"] :is(span, small, em):not(.qpaper *, .taxinvoicepaper *, .stmt-paper *),
+  .workspace [class*="table"] :is(span, small, em):not(.qpaper *, .taxinvoicepaper *, .stmt-paper *) {
     font-size: 13px !important;
     line-height: 1.45;
   }
-  .workspace article :is(b, strong):not(.qpaper *, .taxinvoicepaper *),
-  .workspace [class*="row"] :is(b, strong):not(.qpaper *, .taxinvoicepaper *) {
+  .workspace article :is(b, strong):not(.qpaper *, .taxinvoicepaper *, .stmt-paper *),
+  .workspace [class*="row"] :is(b, strong):not(.qpaper *, .taxinvoicepaper *, .stmt-paper *) {
     font-size: 14px !important;
     line-height: 1.4;
   }
@@ -406,9 +407,9 @@
   .workspace select,
   .workspace textarea,
   .workspace button { min-height: 42px; }
-  .workspace h1:not(.qpaper *, .taxinvoicepaper *) { font-size: 34px; line-height: 1.15; }
-  .workspace h2:not(.qpaper *, .taxinvoicepaper *) { font-size: 22px; line-height: 1.2; }
-  .workspace h3:not(.qpaper *, .taxinvoicepaper *) { font-size: 17px; line-height: 1.25; }
+  .workspace h1:not(.qpaper *, .taxinvoicepaper *, .stmt-paper *) { font-size: 34px; line-height: 1.15; }
+  .workspace h2:not(.qpaper *, .taxinvoicepaper *, .stmt-paper *) { font-size: 22px; line-height: 1.2; }
+  .workspace h3:not(.qpaper *, .taxinvoicepaper *, .stmt-paper *) { font-size: 17px; line-height: 1.25; }
   .sidebar nav button { font-size: 15px !important; }
   .sidebar .brand b { font-size: 16px; }
   .sidebar .brand small,
@@ -1714,7 +1715,7 @@
     letter-spacing: 0.09em !important;
     text-transform: uppercase;
   }
-  .modulehero h1, .controltop h1, .leadhero h1, .customerhero h1, .itemshero h1, .projecthero h1, .workspace h1:not(.qpaper *, .taxinvoicepaper *) {
+  .modulehero h1, .controltop h1, .leadhero h1, .customerhero h1, .itemshero h1, .projecthero h1, .workspace h1:not(.qpaper *, .taxinvoicepaper *, .stmt-paper *) {
     margin: 4px 0 !important;
     color: var(--text) !important;
     font-size: 28px !important;
@@ -1729,19 +1730,19 @@
     line-height: 1.5 !important;
   }
 
-  .workspace h2:not(.qpaper *, .taxinvoicepaper *) {
+  .workspace h2:not(.qpaper *, .taxinvoicepaper *, .stmt-paper *) {
     font-size: 18px !important;
     line-height: 1.4 !important;
     font-weight: 700 !important;
     color: var(--text);
   }
-  .workspace h3:not(.qpaper *, .taxinvoicepaper *) {
+  .workspace h3:not(.qpaper *, .taxinvoicepaper *, .stmt-paper *) {
     font-size: 15px !important;
     line-height: 1.4 !important;
     font-weight: 600 !important;
     color: var(--text);
   }
-  .workspace :is(p, li):not(.qpaper *, .taxinvoicepaper *) {
+  .workspace :is(p, li):not(.qpaper *, .taxinvoicepaper *, .stmt-paper *) {
     font-size: 13.5px !important;
     line-height: 1.5 !important;
   }
@@ -1994,7 +1995,7 @@
   }
 
   /* Form Inputs & Controls */
-  .workspace :is(input, select, textarea):not(.qpaper *, .taxinvoicepaper *) {
+  .workspace :is(input, select, textarea):not(.qpaper *, .taxinvoicepaper *, .stmt-paper *) {
     min-height: 40px !important;
     border: 1px solid var(--border-strong) !important;
     border-radius: var(--control-radius) !important;
@@ -2005,12 +2006,12 @@
     box-shadow: var(--shadow-xs) !important;
     transition: all 0.18s ease !important;
   }
-  .workspace :is(input, select, textarea):not(.qpaper *, .taxinvoicepaper *):focus {
+  .workspace :is(input, select, textarea):not(.qpaper *, .taxinvoicepaper *, .stmt-paper *):focus {
     border-color: var(--brand) !important;
     outline: 0 !important;
     box-shadow: 0 0 0 3px rgba(2, 132, 199, 0.14) !important;
   }
-  .workspace textarea:not(.qpaper *, .taxinvoicepaper *) {
+  .workspace textarea:not(.qpaper *, .taxinvoicepaper *, .stmt-paper *) {
     min-height: 96px !important;
     resize: vertical;
   }
