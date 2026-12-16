@@ -67,6 +67,9 @@ export function isInternalPhlipton(item: any): boolean {
   const pinned = pinnedSupplier(item);
   if (pinned === "A") return true;
   if (pinned === "B" || pinned === "NONE") return false;
+  // The price list the item came from decides first.
+  const line = dealerSupplierCode(item);
+  if (line) return line === "A";
   const name = String(item.name || item.customer_name || item.procurement_name || "").toLowerCase();
   const series = String(item.series || "").toLowerCase();
   const brand = String(item.brand || "").toLowerCase();
@@ -97,6 +100,8 @@ export function isInternalVarni(item: any): boolean {
   const pinned = pinnedSupplier(item);
   if (pinned === "B") return true;
   if (pinned === "A" || pinned === "NONE") return false;
+  const line = dealerSupplierCode(item);
+  if (line) return line === "B";
   if (isInternalPhlipton(item)) return false;
   const name = String(item.name || item.customer_name || item.procurement_name || "").toLowerCase();
   const series = String(item.series || "").toLowerCase();
@@ -180,11 +185,23 @@ export function dealerSupplierCode(item: any): "A" | "B" | "" {
   const pinned = String(attrs?.dealerSupplier ?? item.dealerSupplier ?? "").toUpperCase();
   if (pinned === "A" || pinned === "B") return pinned;
   if (pinned === "NONE") return "";
-  const sku = String(item.sku || item.internal_item_id || "").toUpperCase();
-  const text = `${item.name || ""} ${item.customer_name || ""} ${item.series || ""} ${item.brand || ""} ${sku} ${attrs?.source || ""}`.toLowerCase();
-  if (text.includes("autozon") || sku.startsWith("NQ-AZ-")) return "";
-  if (text.includes("phlipton") || text.includes("philpton") || sku.startsWith("NQ-PH-") || sku.startsWith("PN-")) return "A";
-  if (text.includes("varni") || text.includes("noviq master price list") || sku.startsWith("NQ-")) return "B";
+  // Live records carry the company SKU (TCM-...); the price-list code is kept
+  // in attributes.supplierSku. Catalogue imports use the price-list code as SKU.
+  const codes = [item.sku, item.internal_item_id, attrs?.supplierSku, item.supplierSku, item.supplier_sku]
+    .map((x) => String(x || "").toUpperCase())
+    .filter(Boolean);
+  const image = String(item.image_key || item.image || item.imageKey || "").toLowerCase();
+  const text = `${item.name || ""} ${item.customer_name || ""} ${item.series || ""} ${item.brand || ""} ${attrs?.source || ""}`.toLowerCase();
+  if (text.includes("autozon") || codes.some((c) => c.startsWith("NQ-AZ-"))) return "";
+  if (
+    text.includes("phlipton") || text.includes("philpton") || text.includes("supplier catalogue") ||
+    codes.some((c) => c.startsWith("NQ-PH-") || c.startsWith("NQ-CA-") || c.startsWith("PN-")) ||
+    image.includes("/products/phlipton/") || image.includes("/products/cat-a/")
+  ) return "A";
+  if (
+    text.includes("varni") || text.includes("noviq master price list") ||
+    codes.some((c) => c.startsWith("NQ-"))
+  ) return "B";
   return "";
 }
 
@@ -225,16 +242,26 @@ export const isDealerCatalogItem = (item: any) => dealerSupplierCode(item) !== "
  * SQL version of isDealerCatalogItem for queries over `products p JOIN variants v`.
  * Works on SQLite and Postgres.
  */
+// attributes is JSON text; spaces are stripped so both compact and spaced
+// JSON match, and nothing is cast (a malformed row cannot break the query).
+const ATTRS_SQL = "UPPER(REPLACE(COALESCE(v.attributes,''),' ',''))";
 export const DEALER_CATALOG_SQL = `(
-  LOWER(COALESCE(v.attributes,'')) NOT LIKE '%"dealersupplier":"none"%'
-  AND LOWER(COALESCE(p.name,'') || ' ' || COALESCE(p.series,'') || ' ' || COALESCE(p.brand,'')) NOT LIKE '%autozon%'
+  ${ATTRS_SQL} NOT LIKE '%"DEALERSUPPLIER":"NONE"%'
+  AND LOWER(COALESCE(p.name,'') || ' ' || COALESCE(p.series,'') || ' ' || COALESCE(p.brand,'') || ' ' || COALESCE(v.attributes,'')) NOT LIKE '%autozon%'
   AND UPPER(COALESCE(v.sku,'')) NOT LIKE 'NQ-AZ-%'
+  AND ${ATTRS_SQL} NOT LIKE '%"SUPPLIERSKU":"NQ-AZ-%'
   AND (
-    UPPER(COALESCE(v.sku,'')) LIKE 'NQ-%'
-    OR LOWER(COALESCE(v.attributes,'')) LIKE '%"dealersupplier":"a"%'
-    OR LOWER(COALESCE(v.attributes,'')) LIKE '%"dealersupplier":"b"%'
+    ${ATTRS_SQL} LIKE '%"DEALERSUPPLIER":"A"%'
+    OR ${ATTRS_SQL} LIKE '%"DEALERSUPPLIER":"B"%'
+    OR UPPER(COALESCE(v.sku,'')) LIKE 'NQ-%'
+    OR ${ATTRS_SQL} LIKE '%"SUPPLIERSKU":"NQ-%'
+    OR ${ATTRS_SQL} LIKE '%"SUPPLIERSKU":"PN-%'
+    OR ${ATTRS_SQL} LIKE '%NOVIQMASTERPRICELIST%'
+    OR ${ATTRS_SQL} LIKE '%SUPPLIERCATALOGUE%'
     OR LOWER(COALESCE(v.attributes,'') || ' ' || COALESCE(p.brand,'')) LIKE '%phlipton%'
     OR LOWER(COALESCE(v.attributes,'') || ' ' || COALESCE(p.brand,'')) LIKE '%varni%'
+    OR LOWER(COALESCE(v.image_key,'')) LIKE '/products/phlipton/%'
+    OR LOWER(COALESCE(v.image_key,'')) LIKE '/products/cat-a/%'
   )
 )`;
 
