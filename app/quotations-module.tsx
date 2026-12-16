@@ -435,7 +435,12 @@ export function isVarniItem(item: any): boolean {
   );
 }
 
+// Main dealership flat rate; replaced by the admin's live rate once /api/settings loads.
+let mainDealerRate = 45;
+export const getMainDealerRate = () => mainDealerRate;
+
 export function getDealerItemDiscount(item: any, dealerTier: string = "sub_dealer", quoteGrossValue: number = 0): number {
+  if (dealerTier === "main_dealer") return mainDealerRate;
   if (dealerTier === "authorized") {
     if (isPhliptonItem(item)) return 40;
     if (isVarniItem(item)) return 30;
@@ -1479,7 +1484,7 @@ function QuoteWorkspace({
   initialTab?: string;
   initialCustomerId?: string;
 }) {
-  const [dealerTier, setDealerTier] = useState<"authorized" | "sub_dealer">(
+  const [dealerTier, setDealerTier] = useState<"main_dealer" | "authorized" | "sub_dealer">(
     currentUser?.permissions?.dealerTier || currentUser?.dealerTier || "sub_dealer"
   );
   const [dealerCompany, setDealerCompany] = useState<R>(
@@ -1615,7 +1620,9 @@ function QuoteWorkspace({
     setDirty(true);
     notify(
       `Dealer discounts applied: ${
-        dealerTier === "authorized"
+        dealerTier === "main_dealer"
+          ? `Main Dealership (${mainDealerRate}% on every product)`
+          : dealerTier === "authorized"
           ? "Authorised Partner Tier (up to 40% on eligible NOVIQ product categories)"
           : grossValue > 200000
           ? "25% volume discount applied across all items (> ₹2 Lakhs)"
@@ -1628,6 +1635,8 @@ function QuoteWorkspace({
     fetch("/api/settings")
       .then((r) => (r.ok ? r.json() : null))
       .then((d) => {
+        if (d?.dealer?.discountRules?.tier === "main_dealer" && Number.isFinite(Number(d.dealer.discountRules.rate)))
+          mainDealerRate = Number(d.dealer.discountRules.rate);
         if (d?.dealer?.dealerTier) setDealerTier(d.dealer.dealerTier);
         if (d?.dealer?.dealership) setDealerCompany(d.dealer.dealership);
         if (d?.settings?.branding) setBranding(d.settings.branding);
@@ -2380,8 +2389,8 @@ function QuoteWorkspace({
             {role === "dealer" && (
               <div
                 style={{
-                  background: dealerTier === "authorized" ? "#fdf4ff" : "#f0f9ff",
-                  border: `1px solid ${dealerTier === "authorized" ? "#f5d0fe" : "#bae6fd"}`,
+                  background: dealerTier === "main_dealer" ? "#fffbeb" : dealerTier === "authorized" ? "#fdf4ff" : "#f0f9ff",
+                  border: `1px solid ${dealerTier === "main_dealer" ? "#fde68a" : dealerTier === "authorized" ? "#f5d0fe" : "#bae6fd"}`,
                   borderRadius: "10px",
                   padding: "14px 18px",
                   marginBottom: "16px",
@@ -2393,11 +2402,11 @@ function QuoteWorkspace({
                 }}
               >
                 <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>
-                  <span style={{ fontSize: "20px" }}>{dealerTier === "authorized" ? "🌟" : "🏷️"}</span>
+                  <span style={{ fontSize: "20px" }}>{dealerTier === "main_dealer" ? "👑" : dealerTier === "authorized" ? "🌟" : "🏷️"}</span>
                   <div>
                     <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
-                      <b style={{ color: dealerTier === "authorized" ? "#86198f" : "#0369a1", fontSize: "14px" }}>
-                        {dealerTier === "authorized" ? "Authorised Dealer Tier Active" : "Sub Dealer Partner Tier Active"}
+                      <b style={{ color: dealerTier === "main_dealer" ? "#92400e" : dealerTier === "authorized" ? "#86198f" : "#0369a1", fontSize: "14px" }}>
+                        {dealerTier === "main_dealer" ? "Main Dealership Tier Active" : dealerTier === "authorized" ? "Authorised Dealer Tier Active" : "Sub Dealer Partner Tier Active"}
                       </b>
                       <span
                         style={{
@@ -2405,15 +2414,17 @@ function QuoteWorkspace({
                           fontWeight: 700,
                           padding: "2px 8px",
                           borderRadius: "999px",
-                          background: dealerTier === "authorized" ? "#fae8ff" : "#e0f2fe",
-                          color: dealerTier === "authorized" ? "#701a75" : "#0284c7",
+                          background: dealerTier === "main_dealer" ? "#fef3c7" : dealerTier === "authorized" ? "#fae8ff" : "#e0f2fe",
+                          color: dealerTier === "main_dealer" ? "#92400e" : dealerTier === "authorized" ? "#701a75" : "#0284c7",
                         }}
                       >
-                        {dealerTier === "authorized" ? "Authorised Partner Tier (Up to 40%)" : grossValue > 200000 ? "25% Volume Tier (> ₹2L)" : "20% Standard Tier (≤ ₹2L)"}
+                        {dealerTier === "main_dealer" ? `Main Dealership (${mainDealerRate}% flat)` : dealerTier === "authorized" ? "Authorised Partner Tier (Up to 40%)" : grossValue > 200000 ? "25% Volume Tier (> ₹2L)" : "20% Standard Tier (≤ ₹2L)"}
                       </span>
                     </div>
                     <p style={{ margin: "2px 0 0", fontSize: "12px", color: "#475569" }}>
-                      {dealerTier === "authorized"
+                      {dealerTier === "main_dealer"
+                        ? `Main dealerships receive a flat ${mainDealerRate}% discount on every NOVIQ product.`
+                        : dealerTier === "authorized"
                         ? "Authorised dealers receive exclusive partner discounts up to 40% on eligible NOVIQ product categories."
                         : grossValue > 200000
                         ? `🎉 Order value ₹${grossValue.toLocaleString("en-IN")} exceeds ₹2,00,000 — 25% volume purchase discount applied on your Techomie billing!`
@@ -2428,7 +2439,7 @@ function QuoteWorkspace({
                   style={{
                     padding: "8px 14px",
                     borderRadius: "8px",
-                    background: dealerTier === "authorized" ? "#86198f" : "#0284c7",
+                    background: dealerTier === "main_dealer" ? "#b45309" : dealerTier === "authorized" ? "#86198f" : "#0284c7",
                     color: "#fff",
                     border: 0,
                     fontWeight: 700,
@@ -2439,7 +2450,7 @@ function QuoteWorkspace({
                     gap: "6px",
                   }}
                 >
-                  ⚡ Apply {dealerTier === "authorized" ? "Authorised Tier Discounts" : (grossValue > 200000 ? "25% Volume Discount" : "20% Sub-Dealer Discount")} to Customer Items
+                  ⚡ Apply {dealerTier === "main_dealer" ? `${mainDealerRate}% Main Dealership Discount` : dealerTier === "authorized" ? "Authorised Tier Discounts" : (grossValue > 200000 ? "25% Volume Discount" : "20% Sub-Dealer Discount")} to Customer Items
                 </button>
               </div>
             )}
@@ -8413,7 +8424,7 @@ function Totals({ t, role, dealerTier, snap, set, locked }: R) {
                 color: "#15803d",
               }}
             >
-              {dealerTier === "authorized" ? "Authorised Dealer" : "Sub Dealer"}
+              {dealerTier === "main_dealer" ? "Main Dealership" : dealerTier === "authorized" ? "Authorised Dealer" : "Sub Dealer"}
             </span>
           </div>
 

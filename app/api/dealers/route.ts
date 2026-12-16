@@ -7,6 +7,7 @@ import {
   getDealerDiscountConfig,
   DEFAULT_DEALER_DISCOUNT_CONFIG,
   DealerDiscountConfig,
+  normalizeDealerTier,
 } from "../../../lib/dealer-pricing";
 
 type R = Record<string, any>;
@@ -71,7 +72,7 @@ export async function GET(req: Request) {
       return Response.json({
         dealer: {
           ...dealer,
-          dealerTier: perms.dealerTier || "sub_dealer",
+          dealerTier: normalizeDealerTier(perms.dealerTier),
           dealership: perms.dealership || {},
           customDiscounts: perms.customDiscounts || null,
         },
@@ -109,7 +110,7 @@ export async function GET(req: Request) {
     const dealers = dealerRows
       .map((d) => {
         const perms = parse(d.permissions, {});
-        const tier = perms.dealerTier || "sub_dealer";
+        const tier = normalizeDealerTier(perms.dealerTier);
         const dQuotes = quotesList.filter((q) => q.dealer_id === d.id || q.created_by === d.id || q.sales_id === d.id);
         const dQuoteTotal = dQuotes.reduce((acc, q) => acc + Number(q.total || 0), 0);
         const dAcceptedQuotes = dQuotes.filter((q) => ["accepted", "won", "invoiced"].includes(String(q.status).toLowerCase()));
@@ -156,6 +157,7 @@ export async function GET(req: Request) {
     const summary = {
       totalDealers: dealerRows.length,
       activeDealers: dealerRows.filter((d) => Boolean(d.active)).length,
+      mainDealerCount: dealers.filter((d) => d.dealerTier === "main_dealer").length,
       authorisedCount: dealers.filter((d) => d.dealerTier === "authorized").length,
       subDealerCount: dealers.filter((d) => d.dealerTier === "sub_dealer").length,
       totalQuotedValue: dealers.reduce((acc, d) => acc + d.stats.quotesValue, 0),
@@ -183,7 +185,7 @@ export async function POST(req: Request) {
     const email = String(body.email || "").toLowerCase().trim();
     const password = String(body.password || "").trim();
     const phone = String(body.phone || "").trim();
-    const dealerTier = (body.dealerTier === "authorized" ? "authorized" : "sub_dealer") as "authorized" | "sub_dealer";
+    const dealerTier = normalizeDealerTier(body.dealerTier);
     const dealership = body.dealership || {};
     const customDiscounts = body.customDiscounts || null;
 
@@ -288,6 +290,9 @@ export async function PATCH(req: Request) {
 
       const current = await getDealerDiscountConfig();
       const updated: DealerDiscountConfig = {
+        mainDealer: {
+          discount: Number(config.mainDealer?.discount ?? current.mainDealer.discount),
+        },
         authorized: {
           phliptonDiscount: Number(config.authorized?.phliptonDiscount ?? current.authorized.phliptonDiscount),
           varniDiscount: Number(config.authorized?.varniDiscount ?? current.authorized.varniDiscount),
@@ -390,7 +395,7 @@ export async function PATCH(req: Request) {
     // Action: General Update (Tier, Name, Phone, Email, Dealership, Custom Discounts)
     const perms = parse(existing.permissions, {});
 
-    if (body.dealerTier) perms.dealerTier = body.dealerTier;
+    if (body.dealerTier) perms.dealerTier = normalizeDealerTier(body.dealerTier);
     if (body.dealership) {
       perms.dealership = { ...(perms.dealership || {}), ...body.dealership };
     }

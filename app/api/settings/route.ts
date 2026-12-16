@@ -1,5 +1,6 @@
 import { env } from "cloudflare:workers";
 import { dealershipOf } from "../../../lib/dealer-company";
+import { dealerTierLabel, getDealerDiscountConfig, normalizeDealerTier, type DealerTier } from "../../../lib/dealer-pricing";
 import { hashPassword, randomToken, requireUser } from "../../../lib/auth";
 type R = Record<string, any>;
 const s = (v: unknown) => String(v || "").toLowerCase();
@@ -406,7 +407,7 @@ export async function GET(req: Request) {
 
     const perms = parse(profile?.permissions, {});
     const notif = parse(profile?.notification_preferences, {});
-    const dealerTier = (perms.dealerTier || notif.dealerTier || (s(profile?.name).includes("authoris") || s(profile?.name).includes("authoriz") ? "authorized" : "sub_dealer")) as "authorized" | "sub_dealer";
+    const dealerTier = normalizeDealerTier(perms.dealerTier || notif.dealerTier || (s(profile?.name).includes("authoris") || s(profile?.name).includes("authoriz") ? "authorized" : "sub_dealer"));
     const dealership = {
       displayName: u.name || "Dealership",
       legalName: u.name || "",
@@ -454,25 +455,9 @@ export async function GET(req: Request) {
         },
         dealer: {
           dealerTier,
-          tierName: dealerTier === "authorized" ? "Authorised Dealer" : "Sub Dealer",
+          tierName: dealerTierLabel(dealerTier),
           dealership,
-          discountRules: dealerTier === "authorized" ? {
-            tier: "authorized",
-            tierName: "Authorised Dealer",
-            rules: [
-              { category: "Smart Panels & Touch Controllers", discount: 40, description: "40% discount on Category A items" },
-              { category: "Smart Fans & Automation", discount: 30, description: "30% discount on Category B items" }
-            ],
-            summary: "40% discount on Category A · 30% discount on Category B"
-          } : {
-            tier: "sub_dealer",
-            tierName: "Sub Dealer",
-            rules: [
-              { threshold: 200000, discount: 20, description: "20% discount on quotation values up to ₹2,00,000" },
-              { threshold: 200000, discount: 25, description: "25% discount on quotation values exceeding ₹2,00,000" }
-            ],
-            summary: "20% discount up to ₹2,00,000 quotation value · 25% discount over ₹2,00,000"
-          }
+          discountRules: await dealerDiscountRules(dealerTier, perms.customDiscounts),
         },
         settings: {
           branding: values.branding,
@@ -663,4 +648,49 @@ export async function PATCH(req: Request) {
           { status: 500 },
         );
   }
+}
+
+// What a dealer sees about their own discount, from the admin's live rules.
+async function dealerDiscountRules(tier: DealerTier, custom?: R | null) {
+  const config = await getDealerDiscountConfig();
+  const pick = (key: string, fallback: number) => {
+    const v = custom?.[key];
+    return Number(v !== undefined && v !== null && v !== "" ? v : fallback);
+  };
+  if (tier === "main_dealer") {
+    const rate = pick("mainDiscount", config.mainDealer.discount);
+    return {
+      tier,
+      tierName: dealerTierLabel(tier),
+      rate,
+      rules: [{ category: "All NOVIQ products", discount: rate, description: `${rate}% discount on every product` }],
+      summary: `${rate}% discount on every product`,
+    };
+  }
+  if (tier === "authorized") {
+    const a = pick("phliptonDiscount", config.authorized.phliptonDiscount),
+      b = pick("varniDiscount", config.authorized.varniDiscount);
+    return {
+      tier,
+      tierName: dealerTierLabel(tier),
+      rules: [
+        { category: "Smart Panels & Touch Controllers", discount: a, description: `${a}% discount on Category A items` },
+        { category: "Smart Fans & Automation", discount: b, description: `${b}% discount on Category B items` },
+      ],
+      summary: `${a}% discount on Category A · ${b}% discount on Category B`,
+    };
+  }
+  const threshold = pick("threshold", config.subDealer.threshold),
+    t1 = pick("tier1Discount", config.subDealer.tier1Discount),
+    t2 = pick("tier2Discount", config.subDealer.tier2Discount),
+    lakhs = `₹${threshold.toLocaleString("en-IN")}`;
+  return {
+    tier,
+    tierName: dealerTierLabel(tier),
+    rules: [
+      { threshold, discount: t1, description: `${t1}% discount on quotation values up to ${lakhs}` },
+      { threshold, discount: t2, description: `${t2}% discount on quotation values exceeding ${lakhs}` },
+    ],
+    summary: `${t1}% discount up to ${lakhs} quotation value · ${t2}% discount over ${lakhs}`,
+  };
 }

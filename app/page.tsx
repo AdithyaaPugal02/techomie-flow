@@ -106,7 +106,7 @@ export default function Home() {
   const [auth, setAuth] = useState<{
     loading: boolean;
     setupRequired: boolean;
-    user: null | { name: string; email: string; role: string };
+    user: null | { name: string; email: string; role: string; permissions?: unknown };
   }>({ loading: true, setupRequired: false, user: null });
   const [rooms, setRooms] = useState(initialRooms);
   const [activeRoom, setActiveRoom] = useState(0);
@@ -1198,7 +1198,7 @@ export default function Home() {
                 <div>
                   <b>{auth.user.name}</b>
                   <span className="mobile-role-badge">
-                    {isDealer ? "Authorised Dealer" : auth.user.role.toUpperCase()}
+                    {isDealer ? dealerBadge(auth.user.permissions) : auth.user.role.toUpperCase()}
                   </span>
                 </div>
               </div>
@@ -3833,4 +3833,12 @@ function AuthScreen({
       </form>
     </div>
   );
+}
+
+function dealerBadge(permissions: unknown) {
+  let perms: Record<string, any> = {};
+  try {
+    perms = typeof permissions === "string" ? JSON.parse(permissions) : (permissions as Record<string, any>) || {};
+  } catch {}
+  return perms?.dealerTier === "main_dealer" ? "Main Dealership" : perms?.dealerTier === "authorized" ? "Authorised Dealer" : "Sub Dealer";
 }

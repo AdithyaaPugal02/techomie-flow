@@ -11,6 +11,13 @@ const money = (v: any) =>
     maximumFractionDigits: 0,
   }).format(Number(v || 0));
 
+// Tier badge text and colours. Main dealerships get a flat rate on every product.
+const tierName = (t: any) => (t === "main_dealer" ? "Main Dealership" : t === "authorized" ? "Authorised Dealer" : "Sub Dealer");
+const tierShort = (t: any) => (t === "main_dealer" ? "Main" : t === "authorized" ? "Authorised" : "Sub Dealer");
+const tierIcon = (t: any) => (t === "main_dealer" ? "👑" : t === "authorized" ? "🌟" : "🏷️");
+const tierBg = (t: any) => (t === "main_dealer" ? "#fef3c7" : t === "authorized" ? "#fae8ff" : "#e0f2fe");
+const tierFg = (t: any) => (t === "main_dealer" ? "#92400e" : t === "authorized" ? "#701a75" : "#0284c7");
+
 export default function DealerManagementModule({
   role,
   currentUser,
@@ -25,6 +32,7 @@ export default function DealerManagementModule({
   const [loading, setLoading] = useState(true);
   const [dealers, setDealers] = useState<R[]>([]);
   const [config, setConfig] = useState<R>({
+    mainDealer: { discount: 45 },
     authorized: { phliptonDiscount: 40, varniDiscount: 30 },
     subDealer: { threshold: 200000, tier1Discount: 20, tier2Discount: 25 },
   });
@@ -370,6 +378,7 @@ export default function DealerManagementModule({
   const metrics = useMemo(() => {
     const totalDealers = dealers.length;
     const activeDealers = dealers.filter((d) => d.active).length;
+    const mainDealers = dealers.filter((d) => d.dealerTier === "main_dealer").length;
     const authDealers = dealers.filter((d) => d.dealerTier === "authorized").length;
     const subDealers = dealers.filter((d) => d.dealerTier === "sub_dealer").length;
     const totalQuoted = dealers.reduce((acc, d) => acc + (d.quoteTotal || 0), 0);
@@ -377,6 +386,7 @@ export default function DealerManagementModule({
     const totalQuotesCount = dealers.reduce((acc, d) => acc + (d.quoteCount || 0), 0);
     const totalInvoicesCount = dealers.reduce((acc, d) => acc + (d.invoiceCount || 0), 0);
     return {
+      mainDealers,
       totalDealers,
       activeDealers,
       authDealers,
@@ -443,7 +453,7 @@ export default function DealerManagementModule({
                 Dealer Management Portal
               </h1>
               <p style={{ margin: "2px 0 0", fontSize: "14px", color: "#64748b" }}>
-                Administer authorized & sub dealers, pricing rules, quotations, and sequential invoices
+                Administer main, authorised & sub dealers, pricing rules, quotations, and sequential invoices
               </p>
             </div>
           </div>
@@ -555,6 +565,7 @@ export default function DealerManagementModule({
                 {metrics.totalDealers}
               </div>
               <div style={{ display: "flex", gap: "8px", marginTop: "6px", fontSize: "12px" }}>
+                <span style={{ color: "#92400e", fontWeight: 600 }}>👑 {metrics.mainDealers} Main</span>
                 <span style={{ color: "#701a75", fontWeight: 600 }}>🌟 {metrics.authDealers} Authorised</span>
                 <span style={{ color: "#0284c7", fontWeight: 600 }}>🏷️ {metrics.subDealers} Sub</span>
               </div>
@@ -721,11 +732,11 @@ export default function DealerManagementModule({
                                 borderRadius: "999px",
                                 fontSize: "11px",
                                 fontWeight: 700,
-                                background: d.dealerTier === "authorized" ? "#fae8ff" : "#e0f2fe",
-                                color: d.dealerTier === "authorized" ? "#701a75" : "#0284c7",
+                                background: tierBg(d.dealerTier),
+                                color: tierFg(d.dealerTier),
                               }}
                             >
-                              {d.dealerTier === "authorized" ? "Authorised Dealer" : "Sub Dealer"}
+                              {tierName(d.dealerTier)}
                             </span>
                           </td>
                           <td style={{ padding: "12px 14px", color: "#475569" }}>
@@ -850,6 +861,7 @@ export default function DealerManagementModule({
               }}
             >
               <option value="">All Dealer Tiers</option>
+              <option value="main_dealer">Main Dealership ({config.mainDealer?.discount ?? 45}% all products)</option>
               <option value="authorized">Authorised Dealer (40% / 30%)</option>
               <option value="sub_dealer">Sub Dealer (20% / 25%)</option>
             </select>
@@ -951,8 +963,8 @@ export default function DealerManagementModule({
                             width: "52px",
                             height: "52px",
                             borderRadius: "10px",
-                            background: d.dealerTier === "authorized" ? "#fae8ff" : "#e0f2fe",
-                            color: d.dealerTier === "authorized" ? "#86198f" : "#0284c7",
+                            background: tierBg(d.dealerTier),
+                            color: tierFg(d.dealerTier),
                             display: "flex",
                             alignItems: "center",
                             justifyContent: "center",
@@ -990,12 +1002,12 @@ export default function DealerManagementModule({
                             borderRadius: "999px",
                             fontSize: "11px",
                             fontWeight: 700,
-                            background: d.dealerTier === "authorized" ? "#fae8ff" : "#e0f2fe",
-                            color: d.dealerTier === "authorized" ? "#701a75" : "#0284c7",
+                            background: tierBg(d.dealerTier),
+                            color: tierFg(d.dealerTier),
                             marginTop: "4px",
                           }}
                         >
-                          {d.dealerTier === "authorized" ? "🌟 Authorised Dealer" : "🏷️ Sub Dealer"}
+                          {tierIcon(d.dealerTier)} {tierName(d.dealerTier)}
                         </span>
                       </div>
                     </div>
@@ -1190,6 +1202,54 @@ export default function DealerManagementModule({
               <p style={{ margin: 0, fontSize: "13px", color: "#64748b" }}>
                 Configure global server-side discount percentages and thresholds. These rules are enforced directly on the backend and cannot be tampered with by dealers or clients.
               </p>
+            </div>
+
+            {/* Main Dealership Configuration */}
+            <div
+              style={{
+                background: "#fffbeb",
+                border: "1px solid #fde68a",
+                borderRadius: "10px",
+                padding: "18px",
+                marginBottom: "20px",
+              }}
+            >
+              <div style={{ display: "flex", alignItems: "center", gap: "8px", marginBottom: "12px" }}>
+                <span style={{ fontSize: "16px" }}>👑</span>
+                <b style={{ color: "#92400e", fontSize: "15px" }}>Main Dealership Discount</b>
+              </div>
+              <p style={{ margin: "0 0 14px", fontSize: "12px", color: "#92400e" }}>
+                One flat discount on every product, for main dealerships only. Authorised and sub dealers are not affected.
+              </p>
+              <div style={{ maxWidth: "260px" }}>
+                <label style={{ display: "block", fontSize: "12px", fontWeight: 700, color: "#475569", marginBottom: "6px" }}>
+                  Discount on all products %
+                </label>
+                <input
+                  type="number"
+                  min="0"
+                  max="100"
+                  step="0.5"
+                  value={config.mainDealer?.discount ?? 45}
+                  onChange={(e) =>
+                    setConfig({
+                      ...config,
+                      mainDealer: { ...config.mainDealer, discount: Number(e.target.value) },
+                    })
+                  }
+                  style={{
+                    width: "100%",
+                    padding: "10px 12px",
+                    borderRadius: "8px",
+                    border: "1px solid #cbd5e1",
+                    fontSize: "15px",
+                    fontWeight: 700,
+                  }}
+                />
+                <small style={{ color: "#64748b", display: "block", marginTop: "4px" }}>
+                  Default: 45% discount
+                </small>
+              </div>
             </div>
 
             {/* Authorised Dealer Configuration */}
@@ -1467,7 +1527,7 @@ export default function DealerManagementModule({
               <option value="">All Dealers</option>
               {dealers.map((d) => (
                 <option key={d.id} value={d.id}>
-                  {d.dealership?.companyName || d.name} ({d.dealerTier === "authorized" ? "Authorised" : "Sub"})
+                  {d.dealership?.companyName || d.name} ({tierShort(d.dealerTier)})
                 </option>
               ))}
             </select>
@@ -1558,11 +1618,11 @@ export default function DealerManagementModule({
                                 fontWeight: 700,
                                 padding: "2px 6px",
                                 borderRadius: "999px",
-                                background: q.dealer_tier === "authorized" ? "#fae8ff" : "#e0f2fe",
-                                color: q.dealer_tier === "authorized" ? "#701a75" : "#0284c7",
+                                background: tierBg(q.dealer_tier),
+                                color: tierFg(q.dealer_tier),
                               }}
                             >
-                              {q.dealer_tier === "authorized" ? "Authorised" : "Sub Dealer"}
+                              {tierShort(q.dealer_tier)}
                             </span>
                           </td>
                           <td style={{ padding: "12px 14px" }}>
@@ -1984,6 +2044,7 @@ export default function DealerManagementModule({
                     onChange={(e) => setForm({ ...form, dealerTier: e.target.value })}
                     style={{ width: "100%", padding: "10px 12px", borderRadius: "6px", border: "1px solid #cbd5e1", fontWeight: 600 }}
                   >
+                    <option value="main_dealer">👑 Main Dealership ({config.mainDealer?.discount ?? 45}% on all products)</option>
                     <option value="authorized">🌟 Authorised Dealer (40% Category A, 30% Category B)</option>
                     <option value="sub_dealer">🏷️ Sub Dealer (20% up to ₹2L, 25% over ₹2L)</option>
                   </select>
@@ -2245,6 +2306,7 @@ export default function DealerManagementModule({
                       onChange={(e) => setSelectedDealer({ ...selectedDealer, dealerTier: e.target.value })}
                       style={{ width: "100%", padding: "8px 12px", borderRadius: "6px", border: "1px solid #cbd5e1", fontWeight: 600 }}
                     >
+                      <option value="main_dealer">👑 Main Dealership ({config.mainDealer?.discount ?? 45}% all products)</option>
                       <option value="authorized">🌟 Authorised Dealer (40% / 30%)</option>
                       <option value="sub_dealer">🏷️ Sub Dealer (20% / 25%)</option>
                     </select>
@@ -2538,11 +2600,11 @@ export default function DealerManagementModule({
                       fontSize: "11px",
                       fontWeight: 700,
                       marginTop: "4px",
-                      background: selectedDealer.dealerTier === "authorized" ? "#fae8ff" : "#e0f2fe",
-                      color: selectedDealer.dealerTier === "authorized" ? "#701a75" : "#0284c7",
+                      background: tierBg(selectedDealer.dealerTier),
+                      color: tierFg(selectedDealer.dealerTier),
                     }}
                   >
-                    {selectedDealer.dealerTier === "authorized" ? "🌟 Authorised Dealer" : "🏷️ Sub Dealer"}
+                    {tierIcon(selectedDealer.dealerTier)} {tierName(selectedDealer.dealerTier)}
                   </span>
                 </div>
               </div>

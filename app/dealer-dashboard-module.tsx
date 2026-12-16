@@ -28,8 +28,13 @@ export default function DealerDashboardModule({
   const [customers, setCustomers] = useState<R[]>([]);
   const [settings, setSettings] = useState<R | null>(null);
 
-  const isAuthorized = currentUser?.dealerTier === "authorized";
-  const dealerTier = currentUser?.dealerTier || "sub_dealer";
+  const userPerms = typeof currentUser?.permissions === "string"
+    ? (() => { try { return JSON.parse(currentUser.permissions); } catch { return {}; } })()
+    : currentUser?.permissions || {};
+  const dealerTier = settings?.dealer?.dealerTier || currentUser?.dealerTier || userPerms?.dealerTier || "sub_dealer";
+  const isMainDealer = dealerTier === "main_dealer";
+  // Main dealerships share the premium (authorised) styling.
+  const isAuthorized = isMainDealer || dealerTier === "authorized";
 
   const loadDealerData = async () => {
     setLoading(true);
@@ -196,12 +201,14 @@ export default function DealerDashboardModule({
                   letterSpacing: "0.5px",
                 }}
               >
-                {isAuthorized ? "★ AUTHORISED DEALER" : "🏷️ SUB DEALER"}
+                {isMainDealer ? "👑 MAIN DEALERSHIP" : isAuthorized ? "★ AUTHORISED DEALER" : "🏷️ SUB DEALER"}
               </span>
             </div>
 
             <p style={{ margin: "6px 0 0", color: isAuthorized ? "#f5d0fe" : "#bae6fd", fontSize: "14px" }}>
-              {isAuthorized
+              {isMainDealer
+                ? `Official NOVIQ Main Dealership · ${settings?.dealer?.discountRules?.rate ?? 45}% Discount on Every NOVIQ Product`
+                : isAuthorized
                 ? "Official NOVIQ Authorised Partner · Up to 40% Tiered Discount on Eligible NOVIQ Categories"
                 : "Official NOVIQ Sub-Dealer Partner · 20% Standard Tier (≤ ₹2L) · 25% Volume Tier (> ₹2L)"}
             </p>
