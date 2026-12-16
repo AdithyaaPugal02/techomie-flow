@@ -1,7 +1,8 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { catalog } from "./catalog-data";
+import dynamic from "next/dynamic";
+import { catalog } from "./catalog-demo";
 import InvoiceModule from "./invoice-module";
 import OverviewModule from "./overview-module";
 import LeadsModule from "./leads-module";
@@ -12,13 +13,16 @@ import SettingsModule from "./settings-module";
 import QuotationsModule from "./quotations-module";
 import ExpensesModule from "./expenses-module";
 import SiteVisitsModule from "./site-visits-module";
-import ProcurementModule from "./procurement-module";
 import AcademyModule from "./academy-module";
 import AttendanceModule from "./attendance-module";
 import KnowledgeBaseModule from "./knowledge-base-module";
-import DealerManagementModule from "./dealer-management-module";
 import DealerDashboardModule from "./dealer-dashboard-module";
 import DealerReportsModule from "./dealer-reports-module";
+
+// Staff-only screens load on demand, so dealer browsers never download them
+// (they hold internal supplier details).
+const ProcurementModule = dynamic(() => import("./procurement-module"));
+const DealerManagementModule = dynamic(() => import("./dealer-management-module"));
 
 const products = catalog.map((p) => ({
   ...p,

@@ -5,6 +5,10 @@ import {
   calculateDealerPrice,
   getDealerDiscountConfig,
   sanitizeTextForCustomerAndDealer,
+  isDealerCatalogItem,
+  dealerImagePath,
+  dealerSku,
+  redactForDealer,
 } from "../../../../lib/dealer-pricing";
 import { additionalDiscountAmount } from "../../../../lib/quote-discount";
 import { dealershipOf, ensureDealerCompany } from "../../../../lib/dealer-company";
@@ -117,7 +121,7 @@ export async function GET(req: Request) {
         quotation: {
           ...q,
           ...(past ? { revision: past.revision, current_revision: q.revision, historical: true, revision_saved_at: past.created_at } : {}),
-          snapshot: redact(snapshot),
+          snapshot: redactForDealer(redact(snapshot)),
         },
         activities: activities.results,
         files: files.results,
@@ -313,6 +317,7 @@ export async function PATCH(req: Request) {
               "SELECT v.*,p.name product_name,p.brand,p.category,p.subcategory,p.series,p.description,p.unit FROM variants v JOIN products p ON p.id=v.product_id WHERE v.id=? AND v.active=1 AND p.active=1",
             ).bind(item.variantId).first<R>();
             if (!v) return Response.json({ error: `${item.name || "Item"} is inactive` }, { status: 409 });
+            if (!isDealerCatalogItem(v)) return Response.json({ error: `${item.name || "Item"} is not in the dealer catalogue` }, { status: 409 });
             variantMap.set(item.variantId, v);
             totalGrossValue += Number(v.selling_price || 0) * (Number(item.qty) || 1);
           } else {
@@ -329,9 +334,9 @@ export async function PATCH(req: Request) {
           if (item.variantId) {
             const v = variantMap.get(item.variantId);
             if (v) {
-              item.sku = v.sku;
+              item.sku = dealerSku(v.sku);
               item.productId = v.product_id;
-              item.image = item.image || v.image_key;
+              item.image = dealerImagePath(item.image || v.image_key);
               item.warranty = item.warranty || v.warranty;
               item.gst = Number(item.gst ?? v.tax_rate ?? 18);
               item.price = Number(v.selling_price);

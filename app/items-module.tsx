@@ -25,6 +25,61 @@ const onImageError = (e: React.SyntheticEvent<HTMLImageElement, Event>) => {
     target.src = "/techomie-logo.jpg";
   }
 };
+const EMPTY_FILTERS: Record<string, string> = {
+  q: "",
+  category: "",
+  subcategory: "",
+  series: "",
+  brand: "",
+  technology: "",
+  material: "",
+  module: "",
+  type: "",
+  active: "",
+  gst: "",
+  image: "",
+  minPrice: "",
+  maxPrice: "",
+  sort: "",
+  page: "1",
+  limit: "25",
+};
+// Subcategory / series choices across every category, counts added up.
+const mergeFacet = (byCategory?: Record<string, { value: string; count: number }[]>) => {
+  const m = new Map<string, number>();
+  for (const list of Object.values(byCategory || {})) for (const x of list) m.set(x.value, (m.get(x.value) || 0) + x.count);
+  return [...m.entries()].sort((a, b) => a[0].localeCompare(b[0])).map(([value, count]) => ({ value, count }));
+};
+function FilterSelect({
+  label,
+  value,
+  onChange,
+  options,
+}: {
+  label: string;
+  value: string;
+  onChange: (v: string) => void;
+  options: { value: string; label?: string; count?: number }[];
+}) {
+  if (!options.length && !value) return null;
+  return (
+    <select value={value} onChange={(e) => onChange(e.target.value)} aria-label={label} className={value ? "chosen" : ""}>
+      <option value="">{`${label}: All`}</option>
+      {options.map((o) => (
+        <option key={o.value} value={o.value}>
+          {`${label}: ${o.label || o.value}${o.count ? ` (${o.count})` : ""}`}
+        </option>
+      ))}
+    </select>
+  );
+}
+const ATTRIBUTE_LABELS: Record<string, string> = {
+  technology: "Technology",
+  material: "Material",
+  finish: "Finish",
+  module: "Size",
+  layoutCode: "Layout",
+};
 const blank = {
   name: "",
   variantName: "",
@@ -35,6 +90,7 @@ const blank = {
   sku: "",
   supplierSku: "",
   itemType: "Product",
+  dealerSupplier: "",
   technology: "ZigBee",
   material: "Glass",
   finish: "",
@@ -53,33 +109,22 @@ export default function ItemsModule({ isAdmin }: { isAdmin: boolean }) {
   const [items, setItems] = useState<R[]>([]),
     [meta, setMeta] = useState({ page: 1, pages: 1, total: 0, limit: 25 }),
     [opts, setOpts] = useState<R[]>([]),
-    [f, setF] = useState({
-      q: "",
-      category: "",
-      subcategory: "",
-      brand: "",
-      technology: "",
-      type: "",
-      active: "active",
-      gst: "",
-      image: "",
-      minPrice: "",
-      maxPrice: "",
-      page: "1",
-      limit: "25",
-    }),
+    [facets, setFacets] = useState<R | null>(null),
+    [f, setF] = useState<Record<string, string>>(() => ({ ...EMPTY_FILTERS, active: isAdmin ? "active" : "", limit: isAdmin ? "25" : "50" })),
     [detail, setDetail] = useState<R | null>(null),
     [edit, setEdit] = useState<R | null>(null),
     [pricingItem, setPricingItem] = useState<R | null>(null),
     [msg, setMsg] = useState("");
   const load = async () => {
     const p = new URLSearchParams(Object.entries(f).filter(([, v]) => v));
+    if (!facets) p.set("facets", "1");
     const r = await fetch(`/api/products?${p}`),
       d = await r.json();
     if (r.ok) {
       setItems(d.items);
       setMeta(d.pagination);
-      setOpts(d.filters || []);
+      if (d.filters) setOpts(d.filters);
+      if (d.facets) setFacets(d.facets);
     } else setMsg(d.error);
   };
   useEffect(() => {
@@ -106,6 +151,7 @@ export default function ItemsModule({ isAdmin }: { isAdmin: boolean }) {
         material: edit.material,
         finish: edit.finish,
         supplierSku: edit.supplierSku,
+        dealerSupplier: edit.dealerSupplier || "",
       },
     },
       r = await fetch("/api/products", {
@@ -172,9 +218,16 @@ export default function ItemsModule({ isAdmin }: { isAdmin: boolean }) {
     );
     load();
   };
-  const categories = [...new Set(opts.map((x) => x.category).filter(Boolean))],
-    subs = [...new Set(opts.map((x) => x.subcategory).filter(Boolean))],
+  const set = (patch: Record<string, string>) => setF((prev) => ({ ...prev, page: "1", ...patch }));
+  const categories: R[] = facets?.categories || [...new Set(opts.map((x) => x.category).filter(Boolean))].map((value) => ({ value })),
+    subs: { value: string; count?: number }[] = f.category
+      ? facets?.subcategories?.[f.category] || []
+      : mergeFacet(facets?.subcategories),
+    seriesList: { value: string; count?: number }[] = f.category ? facets?.series?.[f.category] || [] : mergeFacet(facets?.series),
     brands = [...new Set(opts.map((x) => x.brand).filter(Boolean))];
+  const activeFilters = Object.entries(f).filter(([k, v]) => v && !["page", "limit", "sort", ...(isAdmin ? ["active"] : [])].includes(k)).length;
+  const firstRow = meta.total ? (meta.page - 1) * meta.limit + 1 : 0,
+    lastRow = Math.min(meta.total, meta.page * meta.limit);
   return (
     <div className="itemsmaster">
       <div className="itemshero">
@@ -199,69 +252,80 @@ export default function ItemsModule({ isAdmin }: { isAdmin: boolean }) {
           <button onClick={() => setMsg("")}>×</button>
         </div>
       )}
+      <div className="itemscats" role="tablist" aria-label="Categories">
+        <button
+          type="button"
+          className={!f.category ? "active" : ""}
+          onClick={() => set({ category: "", subcategory: "", series: "" })}
+        >
+          All products{facets?.total ? <em>{facets.total}</em> : null}
+        </button>
+        {categories.map((c) => (
+          <button
+            type="button"
+            key={c.value}
+            className={f.category === c.value ? "active" : ""}
+            onClick={() => set({ category: f.category === c.value ? "" : c.value, subcategory: "", series: "" })}
+          >
+            {c.value}
+            {c.count ? <em>{c.count}</em> : null}
+          </button>
+        ))}
+      </div>
       <div className="itemsfilters">
         <label className="itemssearch">
           ⌕
           <input
             value={f.q}
-            onChange={(e) => setF({ ...f, q: e.target.value, page: "1" })}
-            placeholder="Item, variant, SKU, brand, category or HSN/SAC"
+            onChange={(e) => set({ q: e.target.value })}
+            placeholder={isAdmin ? "Item, variant, SKU, brand, category or HSN/SAC" : "Search name, SKU, series, Wi-Fi / ZigBee, glass…"}
+            aria-label="Search products"
           />
+          {f.q && (
+            <button type="button" className="itemssearch-clear" onClick={() => set({ q: "" })} aria-label="Clear search">
+              ×
+            </button>
+          )}
         </label>
-        {[
-          ["category", categories],
-          ["subcategory", subs],
-          ["brand", brands],
-          ["technology", ["ZigBee", "Wi-Fi", "Matter", "Other"]],
-          ["type", ["Product", "Installation", "Service"]],
-          ["active", ["active", "inactive"]],
-          ["gst", ["0", "5", "12", "18", "28"]],
-          ["image", ["yes", "no"]],
-        ].map(([k, a]: any) => (
-          <select
-            key={k}
-            value={(f as R)[k]}
-            onChange={(e) => setF({ ...f, [k]: e.target.value, page: "1" })}
+        <FilterSelect label="Type" value={f.subcategory} onChange={(v) => set({ subcategory: v })} options={subs} />
+        <FilterSelect label="Series" value={f.series} onChange={(v) => set({ series: v })} options={seriesList} />
+        <FilterSelect label="Technology" value={f.technology} onChange={(v) => set({ technology: v })} options={facets?.technology || []} />
+        <FilterSelect label="Finish" value={f.material} onChange={(v) => set({ material: v })} options={facets?.material || []} />
+        <FilterSelect label="Size" value={f.module} onChange={(v) => set({ module: v })} options={facets?.modules || []} />
+        {isAdmin && (
+          <>
+            <FilterSelect label="Brand" value={f.brand} onChange={(v) => set({ brand: v })} options={brands.map((value) => ({ value }))} />
+            <FilterSelect label="Item type" value={f.type} onChange={(v) => set({ type: v })} options={["Product", "Installation", "Service"].map((value) => ({ value }))} />
+            <FilterSelect label="Status" value={f.active} onChange={(v) => set({ active: v })} options={[{ value: "active", label: "Active" }, { value: "inactive", label: "Inactive" }]} />
+            <FilterSelect label="GST" value={f.gst} onChange={(v) => set({ gst: v })} options={["0", "5", "12", "18", "28"].map((value) => ({ value, label: `${value}%` }))} />
+            <FilterSelect label="Image" value={f.image} onChange={(v) => set({ image: v })} options={[{ value: "yes", label: "With image" }, { value: "no", label: "No image" }]} />
+          </>
+        )}
+        <span className="itemsprice">
+          <input type="number" min="0" inputMode="numeric" placeholder="Min ₹" aria-label="Minimum price" value={f.minPrice} onChange={(e) => set({ minPrice: e.target.value })} />
+          <span>–</span>
+          <input type="number" min="0" inputMode="numeric" placeholder="Max ₹" aria-label="Maximum price" value={f.maxPrice} onChange={(e) => set({ maxPrice: e.target.value })} />
+        </span>
+        <select value={f.sort} onChange={(e) => set({ sort: e.target.value })} aria-label="Sort by">
+          <option value="">Sort: Category</option>
+          <option value="name">Sort: Name A–Z</option>
+          <option value="price_asc">Sort: Price low to high</option>
+          <option value="price_desc">Sort: Price high to low</option>
+        </select>
+        {activeFilters > 0 && (
+          <button
+            type="button"
+            className="itemsclear"
+            onClick={() => setF((prev) => ({ ...EMPTY_FILTERS, active: isAdmin ? "active" : "", limit: prev.limit, sort: prev.sort }))}
           >
-            <option value="">{k}</option>
-            {a.map((x: string) => (
-              <option key={x}>{x}</option>
-            ))}
-          </select>
-        ))}
-        <input
-          type="number"
-          placeholder="Min ₹"
-          value={f.minPrice}
-          onChange={(e) => setF({ ...f, minPrice: e.target.value })}
-        />
-        <input
-          type="number"
-          placeholder="Max ₹"
-          value={f.maxPrice}
-          onChange={(e) => setF({ ...f, maxPrice: e.target.value })}
-        />
-        <button
-          onClick={() =>
-            setF({
-              ...f,
-              q: "",
-              category: "",
-              subcategory: "",
-              brand: "",
-              technology: "",
-              type: "",
-              active: "",
-              gst: "",
-              image: "",
-              minPrice: "",
-              maxPrice: "",
-              page: "1",
-            })
-          }
-        >
-          Clear filters
-        </button>
+            Clear filters ({activeFilters})
+          </button>
+        )}
+      </div>
+      <div className="itemsresultcount">
+        {meta.total
+          ? `Showing ${firstRow}–${lastRow} of ${meta.total} ${isAdmin ? "items" : "products"}`
+          : "No products match these filters."}
       </div>
       <div className="itemstable">
         {isAdmin ? (
@@ -315,25 +379,13 @@ export default function ItemsModule({ isAdmin }: { isAdmin: boolean }) {
                   <small>
                     {x.category} · {x.subcategory || "—"}
                   </small>
-                  {x.internal_supplier === "Phlipton" ? (
-                    <span
-                      className="supplier-badge-admin supplier-badge-phlipton"
-                      title="Internal Phlipton supplier rule (Default 40% Authorised Discount)"
-                    >
-                      Phlipton ({x.auth_discount}%)
-                    </span>
-                  ) : x.internal_supplier === "Varni" ? (
-                    <span
-                      className="supplier-badge-admin supplier-badge-varni"
-                      title="Internal Varni supplier rule (Default 30% Authorised Discount)"
-                    >
-                      Varni ({x.auth_discount}%)
-                    </span>
-                  ) : (
-                    <span className="supplier-badge-admin supplier-badge-std">
-                      Standard ({x.auth_discount}%)
-                    </span>
-                  )}
+                  <span
+                    className={`supplier-badge-admin supplier-badge-${x.internal_supplier_code === "A" ? "a" : x.internal_supplier_code === "B" ? "b" : "std"}`}
+                    title={`${x.internal_supplier || "Standard"} supplier rule · ${x.dealer_visible ? "shown to dealers" : "hidden from dealers"}`}
+                  >
+                    {x.internal_supplier || "Standard"} ({x.auth_discount}%)
+                  </span>
+                  {!x.dealer_visible && <span className="supplier-badge-admin supplier-badge-std">Not in dealer catalogue</span>}
                 </span>
                 <span className="col-sku">
                   <b>{x.sku}</b>
@@ -605,7 +657,7 @@ export default function ItemsModule({ isAdmin }: { isAdmin: boolean }) {
           value={f.limit}
           onChange={(e) => setF({ ...f, limit: e.target.value, page: "1" })}
         >
-          {["25", "50", "100"].map((x) => (
+          {["25", "50", "100", "200"].map((x) => (
             <option key={x}>{x}</option>
           ))}
         </select>
@@ -652,6 +704,7 @@ export default function ItemsModule({ isAdmin }: { isAdmin: boolean }) {
               sku: x.sku,
               supplierSku: a.supplierSku || "",
               itemType: a.itemType || "Product",
+              dealerSupplier: a.dealerSupplier || "",
               technology: a.technology || "",
               material: a.material || "",
               finish: a.finish || "",
@@ -744,10 +797,10 @@ function ItemDetail({
             </p>
             <div className="variantchips">
               {Object.entries(a)
-                .filter(([, v]) => v)
+                .filter(([k, v]) => v && (admin || (k !== "itemType" && !(k === "finish" && v === a.material) && v !== "Standard")))
                 .map(([k, v]) => (
                   <span key={k}>
-                    {k}: {String(v)}
+                    {admin ? k : ATTRIBUTE_LABELS[k] || k}: {k === "module" && /^\d+$/.test(String(v)) ? `${v}M` : String(v)}
                   </span>
                 ))}
             </div>
@@ -962,6 +1015,18 @@ function ItemForm({
           {field("brand", "Brand")}
           {field("series", "Series")}
           <label>
+            <span>Dealer catalogue</span>
+            <select
+              value={v.dealerSupplier || ""}
+              onChange={(e) => set((prev: R) => ({ ...prev, dealerSupplier: e.target.value }))}
+            >
+              <option value="">Automatic (from price list)</option>
+              <option value="A">Show to dealers · Category A</option>
+              <option value="B">Show to dealers · Category B</option>
+              <option value="NONE">Hide from dealers</option>
+            </select>
+          </label>
+          <label>
             <span>Item type</span>
             <select
               value={v.itemType}
@@ -1154,7 +1219,7 @@ function EditPriceModal({
     item.purchase_cost !== undefined ? item.purchase_cost : 0
   );
   const [authDiscount, setAuthDiscount] = useState<string | number>(
-    item.auth_discount !== undefined ? item.auth_discount : (item.internal_supplier === "Phlipton" ? 40 : 30)
+    item.auth_discount !== undefined ? item.auth_discount : (item.internal_supplier_code === "A" ? 40 : 30)
   );
   const [subTier1, setSubTier1] = useState<string | number>(
     item.sub_discount_tier1 !== undefined ? item.sub_discount_tier1 : 20
@@ -1193,7 +1258,7 @@ function EditPriceModal({
   const marginPercent = numBase > 0 ? (margin / numBase) * 100 : 0;
 
   const handleResetDefaults = () => {
-    const defaultAuth = item.internal_supplier === "Phlipton" ? 40 : 30;
+    const defaultAuth = item.internal_supplier_code === "A" ? 40 : 30;
     setAuthDiscount(defaultAuth);
     setSubTier1(20);
     setSubTier2(25);
@@ -1244,13 +1309,10 @@ function EditPriceModal({
             <div style={{ display: "flex", alignItems: "center", gap: "8px", marginBottom: "4px" }}>
               <span className="brand-noviq-tag">NOVIQ</span>
               <span style={{ fontSize: "11px", color: "#64748b" }}>SKU: {item.sku}</span>
-              {item.internal_supplier === "Phlipton" ? (
-                <span className="supplier-badge-admin supplier-badge-phlipton">Supplier: Phlipton (Cat A)</span>
-              ) : item.internal_supplier === "Varni" ? (
-                <span className="supplier-badge-admin supplier-badge-varni">Supplier: Varni (Cat B)</span>
-              ) : (
-                <span className="supplier-badge-admin supplier-badge-std">Supplier: Standard</span>
-              )}
+              <span className={`supplier-badge-admin supplier-badge-${item.internal_supplier_code === "A" ? "a" : item.internal_supplier_code === "B" ? "b" : "std"}`}>
+                Supplier: {item.internal_supplier || "Standard"}
+                {item.internal_supplier_code ? ` (Cat ${item.internal_supplier_code})` : ""}
+              </span>
             </div>
             <h2>Edit Base Price & Dealer Discounts</h2>
             <p>{item.name} {item.variant_name ? `(${item.variant_name})` : ""}</p>
@@ -1312,7 +1374,7 @@ function EditPriceModal({
                   style={{ padding: "8px 12px", border: "1px solid #0284c7", borderRadius: "8px", fontSize: "14px", fontWeight: 600 }}
                 />
                 <small style={{ fontSize: "11px", color: "#64748b" }}>
-                  Category default: {item.internal_supplier === "Phlipton" ? "40% (Phlipton rule)" : "30% (Varni rule)"}
+                  Category default: {item.internal_supplier_code === "A" ? "40%" : "30%"} ({item.internal_supplier || "Standard"} rule)
                 </small>
               </label>
 

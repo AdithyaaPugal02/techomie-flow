@@ -1,5 +1,7 @@
 .itemsmaster {
   padding: 28px;
+  width: 100%;
+  min-width: 0;
   max-width: 1600px;
   margin: auto;
   color: #0f172a;
@@ -768,13 +770,13 @@
   letter-spacing: 0.02em;
 }
 
-.supplier-badge-phlipton {
+.supplier-badge-a {
   background: #fdf4ff;
   color: #a21caf;
   border: 1px solid #f0abfc;
 }
 
-.supplier-badge-varni {
+.supplier-badge-b {
   background: #ecfeff;
   color: #0e7490;
   border: 1px solid #a5f3fc;
@@ -808,4 +810,116 @@
 .pricing-preview-item:last-child {
   border-bottom: 0;
   padding-bottom: 0;
+}
+/* ── Catalogue category chips, price range and result count ── */
+.itemscats {
+  display: flex;
+  gap: 8px;
+  overflow-x: auto;
+  /* scrolls sideways without widening the page */
+  width: 0;
+  min-width: 100%;
+  padding: 2px 2px 6px;
+  margin-top: 14px;
+  scrollbar-width: thin;
+}
+.itemsmaster .itemscats button {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  border: 1px solid #cbd5e1;
+  background: #ffffff;
+  color: #334155;
+  border-radius: 999px;
+  padding: 7px 13px;
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.itemsmaster .itemscats button em {
+  font-style: normal;
+  font-size: 11px;
+  font-weight: 700;
+  color: #64748b;
+  background: #f1f5f9;
+  border-radius: 999px;
+  padding: 1px 7px;
+}
+.itemsmaster .itemscats button.active {
+  background: #0f172a;
+  border-color: #0f172a;
+  color: #ffffff;
+}
+.itemsmaster .itemscats button.active em {
+  background: rgba(255, 255, 255, 0.16);
+  color: #ffffff;
+}
+.itemsfilters select.chosen {
+  border-color: #0284c7;
+  background: #f0f9ff;
+  font-weight: 600;
+}
+.itemsprice {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.itemsprice input {
+  width: 92px;
+}
+.itemsprice > span {
+  color: #94a3b8;
+}
+.itemsmaster .itemssearch .itemssearch-clear {
+  border: 0;
+  background: transparent;
+  color: #64748b;
+  font-size: 18px;
+  line-height: 1;
+  padding: 0 10px;
+  cursor: pointer;
+}
+.itemsfilters .itemsclear {
+  color: #b91c1c;
+  border-color: #fecaca;
+  background: #fef2f2;
+  font-weight: 600;
+  cursor: pointer;
+}
+.itemsresultcount {
+  font-size: 12.5px;
+  color: #64748b;
+  margin: -6px 2px 10px;
+}
+@media (max-width: 760px) {
+  .itemsprice {
+    width: 100%;
+  }
+  .itemsprice input {
+    flex: 1;
+    width: auto;
+    min-width: 0;
+  }
+  .itemsfilters select {
+    flex: 1 1 calc(50% - 8px);
+  }
+}
+@media (max-width: 760px) {
+  /* long SKUs and price lines wrap instead of widening the phone screen */
+  .itemsrow,
+  .itemsrow.admin {
+    grid-template-columns: 60px minmax(0, 1fr) !important;
+  }
+  .itemsmaster {
+    width: 100%;
+    min-width: 0;
+    max-width: 100%;
+  }
+  .itemsrow > span,
+  .itemsrow > span * {
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
 }
