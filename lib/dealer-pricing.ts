@@ -1,3 +1,4 @@
+/* eslint-disable @typescript-eslint/no-explicit-any -- untyped product rows and JSON attributes, as in the API routes */
 import { getDb } from "../db";
 import { settings, dealerInvoiceSequences } from "../db/schema";
 import { eq } from "drizzle-orm";
@@ -53,8 +54,19 @@ export const DEFAULT_DEALER_DISCOUNT_CONFIG: DealerDiscountConfig = {
  * NOTE: Varni and Phlipton are internal supplier classifications ONLY.
  * They are NEVER displayed to dealers or end customers.
  */
+function pinnedSupplier(item: any): string {
+  let attrs: any = item?.attributes;
+  if (typeof attrs === "string") {
+    try { attrs = JSON.parse(attrs || "{}"); } catch { attrs = {}; }
+  }
+  return String(attrs?.dealerSupplier ?? item?.dealerSupplier ?? "").toUpperCase();
+}
+
 export function isInternalPhlipton(item: any): boolean {
   if (!item) return false;
+  const pinned = pinnedSupplier(item);
+  if (pinned === "A") return true;
+  if (pinned === "B" || pinned === "NONE") return false;
   const name = String(item.name || item.customer_name || item.procurement_name || "").toLowerCase();
   const series = String(item.series || "").toLowerCase();
   const brand = String(item.brand || "").toLowerCase();
@@ -82,6 +94,9 @@ export function isInternalPhlipton(item: any): boolean {
 
 export function isInternalVarni(item: any): boolean {
   if (!item) return false;
+  const pinned = pinnedSupplier(item);
+  if (pinned === "B") return true;
+  if (pinned === "A" || pinned === "NONE") return false;
   if (isInternalPhlipton(item)) return false;
   const name = String(item.name || item.customer_name || item.procurement_name || "").toLowerCase();
   const series = String(item.series || "").toLowerCase();
@@ -125,6 +140,104 @@ export function sanitizeTextForCustomerAndDealer(text: string): string {
     .replace(/\bVR-/g, "NQ-");
 }
 
+/** Product image paths without supplier folder names. */
+export function dealerImagePath(value: unknown): string {
+  return String(value ?? "")
+    .replace(/\/products\/(phlipton|philpton)\//gi, "/products/cat-a/")
+    .replace(/\/products\/varni\//gi, "/products/noviq/")
+    .replace(/\/products\/cat-a\/[^?#]*/gi, (m) => m.replace(/(\/|-)pn-/gi, "$1"))
+    .replace(/phlipton|philpton/gi, "cat-a")
+    .replace(/varni/gi, "cat-b");
+}
+
+/** Product attributes a dealer may see; everything else (source price list, supplier SKU, internal codes) is dropped. */
+const DEALER_ATTRIBUTE_KEYS = ["itemType", "module", "technology", "material", "finish", "layoutCode", "panelColour", "frameColour", "colour", "color"];
+
+export function dealerAttributes(raw: unknown): Record<string, any> {
+  let attrs: any = raw;
+  if (typeof attrs === "string") {
+    try { attrs = JSON.parse(attrs || "{}"); } catch { attrs = {}; }
+  }
+  const out: Record<string, any> = {};
+  for (const key of DEALER_ATTRIBUTE_KEYS) {
+    const v = attrs?.[key];
+    if (v !== undefined && v !== null && v !== "") out[key] = typeof v === "string" ? sanitizeTextForCustomerAndDealer(v) : v;
+  }
+  return out;
+}
+
+/**
+ * Which supplier line an item belongs to: "A" (Phlipton), "B" (Varni) or ""
+ * (anything else, e.g. Autozon or items added by hand). An admin can pin it
+ * with attributes.dealerSupplier.
+ */
+export function dealerSupplierCode(item: any): "A" | "B" | "" {
+  if (!item) return "";
+  let attrs: any = item.attributes;
+  if (typeof attrs === "string") {
+    try { attrs = JSON.parse(attrs || "{}"); } catch { attrs = {}; }
+  }
+  const pinned = String(attrs?.dealerSupplier ?? item.dealerSupplier ?? "").toUpperCase();
+  if (pinned === "A" || pinned === "B") return pinned;
+  if (pinned === "NONE") return "";
+  const sku = String(item.sku || item.internal_item_id || "").toUpperCase();
+  const text = `${item.name || ""} ${item.customer_name || ""} ${item.series || ""} ${item.brand || ""} ${sku} ${attrs?.source || ""}`.toLowerCase();
+  if (text.includes("autozon") || sku.startsWith("NQ-AZ-")) return "";
+  if (text.includes("phlipton") || text.includes("philpton") || sku.startsWith("NQ-PH-") || sku.startsWith("PN-")) return "A";
+  if (text.includes("varni") || text.includes("noviq master price list") || sku.startsWith("NQ-")) return "B";
+  return "";
+}
+
+/**
+ * SKU as shown to dealers: the internal supplier prefix codes are swapped for
+ * neutral ones. undoDealerSku() turns it back for lookups.
+ */
+export function dealerSku(value: unknown): string {
+  return String(value ?? "")
+    .replace(/^NQ-PH-(\d+)-PN-/i, "NQ-CA-$1-CA-")
+    .replace(/^NQ-PH-/i, "NQ-CA-");
+}
+export function undoDealerSku(value: unknown): string {
+  return String(value ?? "")
+    .replace(/^NQ-CA-(\d+)-CA-/i, "NQ-PH-$1-PN-")
+    .replace(/^NQ-CA-/i, "NQ-PH-");
+}
+
+const DEALER_HIDDEN_KEYS = new Set(["source", "sourceSheet", "sourcePage", "supplierSku", "supplier_sku", "dealerSupplier", "internal_supplier", "procurement_name", "procurementName"]);
+/** Deep clean of a saved quotation/invoice snapshot before a dealer sees it. */
+export function redactForDealer(value: any): any {
+  if (Array.isArray(value)) return value.map(redactForDealer);
+  if (!value || typeof value !== "object") return value;
+  const out: Record<string, any> = {};
+  for (const [k, v] of Object.entries(value)) {
+    if (DEALER_HIDDEN_KEYS.has(k)) continue;
+    if (k === "sku" && typeof v === "string") out[k] = dealerSku(v);
+    else if ((k === "image" || k === "imageKey" || k === "image_key") && typeof v === "string") out[k] = dealerImagePath(v);
+    else out[k] = redactForDealer(v);
+  }
+  return out;
+}
+
+/** Dealers only see the two NOVIQ supplier lines. */
+export const isDealerCatalogItem = (item: any) => dealerSupplierCode(item) !== "";
+
+/**
+ * SQL version of isDealerCatalogItem for queries over `products p JOIN variants v`.
+ * Works on SQLite and Postgres.
+ */
+export const DEALER_CATALOG_SQL = `(
+  LOWER(COALESCE(v.attributes,'')) NOT LIKE '%"dealersupplier":"none"%'
+  AND LOWER(COALESCE(p.name,'') || ' ' || COALESCE(p.series,'') || ' ' || COALESCE(p.brand,'')) NOT LIKE '%autozon%'
+  AND UPPER(COALESCE(v.sku,'')) NOT LIKE 'NQ-AZ-%'
+  AND (
+    UPPER(COALESCE(v.sku,'')) LIKE 'NQ-%'
+    OR LOWER(COALESCE(v.attributes,'')) LIKE '%"dealersupplier":"a"%'
+    OR LOWER(COALESCE(v.attributes,'')) LIKE '%"dealersupplier":"b"%'
+    OR LOWER(COALESCE(v.attributes,'') || ' ' || COALESCE(p.brand,'')) LIKE '%phlipton%'
+    OR LOWER(COALESCE(v.attributes,'') || ' ' || COALESCE(p.brand,'')) LIKE '%varni%'
+  )
+)`;
+
 export function sanitizeProductForDealer(item: any): any {
   if (!item) return item;
   const clean = { ...item };
@@ -133,40 +246,29 @@ export function sanitizeProductForDealer(item: any): any {
   clean.brand = "NOVIQ";
 
   // Sanitize text fields
-  if (clean.name) clean.name = sanitizeTextForCustomerAndDealer(String(clean.name));
-  if (clean.description) clean.description = sanitizeTextForCustomerAndDealer(String(clean.description));
-  if (clean.short_description) clean.short_description = sanitizeTextForCustomerAndDealer(String(clean.short_description));
-  if (clean.series) clean.series = sanitizeTextForCustomerAndDealer(String(clean.series));
+  for (const key of ["name", "variant_name", "customer_name", "description", "short_description", "series", "variantSummary"]) {
+    if (clean[key]) clean[key] = sanitizeTextForCustomerAndDealer(String(clean[key]));
+  }
 
-  // Sanitize image paths so supplier names are never exposed
-  if (clean.image_key) {
-    clean.image_key = String(clean.image_key)
-      .replace(/phlipton/gi, "cat-a")
-      .replace(/varni/gi, "cat-b");
+  // Image paths must not reveal supplier folders
+  for (const key of ["image_key", "image", "imageKey"]) {
+    if (clean[key]) clean[key] = dealerImagePath(clean[key]);
   }
-  if (clean.image) {
-    clean.image = String(clean.image)
-      .replace(/phlipton/gi, "cat-a")
-      .replace(/varni/gi, "cat-b");
+  for (const key of ["sku", "internal_item_id"]) {
+    if (clean[key]) clean[key] = dealerSku(clean[key]);
   }
+
+  // Only neutral attributes (no source price list or supplier codes)
+  if ("attributes" in clean) clean.attributes = dealerAttributes(clean.attributes);
 
   // Strip internal procurement and supplier metadata
-  delete clean.purchase_cost;
-  delete clean.purchaseCost;
-  delete clean.buying_price;
-  delete clean.buyingPrice;
-  delete clean.minimum_price;
-  delete clean.minimumPrice;
-  delete clean.supplier;
-  delete clean.supplier_id;
-  delete clean.supplierId;
-  delete clean.supplier_name;
-  delete clean.supplierName;
-  delete clean.supplier_sku;
-  delete clean.supplierSku;
-  delete clean.margin;
-  delete clean.profit;
-  delete clean.sourceData;
+  for (const key of [
+    "purchase_cost", "purchaseCost", "buying_price", "buyingPrice", "minimum_price", "minimumPrice",
+    "supplier", "supplier_id", "supplierId", "supplier_name", "supplierName", "supplier_sku", "supplierSku",
+    "supplier_model", "net_buying_price", "procurement_name", "internal_code", "source", "sourceSheet",
+    "sourcePage", "source_sheet", "source_page", "internal_supplier", "dealerSupplier",
+    "margin", "profit", "sourceData",
+  ]) delete clean[key];
 
   return clean;
 }

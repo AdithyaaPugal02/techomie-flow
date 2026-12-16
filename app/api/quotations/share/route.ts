@@ -5,6 +5,9 @@ import {
   calculateDealerPrice,
   getDealerDiscountConfig,
   sanitizeTextForCustomerAndDealer,
+  dealerImagePath,
+  dealerAttributes,
+  redactForDealer,
 } from "../../../../lib/dealer-pricing";
 import { dealerCompanyDetails, dealershipOf, rebrandText } from "../../../../lib/dealer-company";
 import { additionalDiscountAmount } from "../../../../lib/quote-discount";
@@ -31,7 +34,7 @@ const parse = (v: any, fallback: any = {}) => {
     return fallback;
   }
 };
-const privateKeys = new Set(["purchaseCost", "purchase_cost", "buyingPrice", "supplierPrice", "supplier", "supplierSku", "supplier_sku", "margin", "profit", "minimumPrice", "cost"]);
+const privateKeys = new Set(["purchaseCost", "purchase_cost", "buyingPrice", "supplierPrice", "supplier", "supplierSku", "supplier_sku", "margin", "profit", "minimumPrice", "cost", "source", "sourceSheet", "sourcePage", "dealerSupplier", "internal_supplier", "procurementName", "procurement_name"]);
 const redact = (v: any): any =>
   Array.isArray(v)
     ? v.map(redact)
@@ -79,7 +82,7 @@ const linesOf = (snapshot: R): R[] => [
 // What a dealer may see of the shared quotation: no buying prices, internal
 // notes or Techomie bank details.
 function publicSnapshot(snapshot: R) {
-  const clean = redact(snapshot);
+  const clean = redactForDealer(redact(snapshot));
   delete clean.internalNotes;
   delete clean.banks;
   delete clean.branding;
@@ -87,6 +90,10 @@ function publicSnapshot(snapshot: R) {
     x.name = sanitizeTextForCustomerAndDealer(String(x.name || ""));
     if (x.description) x.description = sanitizeTextForCustomerAndDealer(String(x.description));
     if (x.variantSummary) x.variantSummary = sanitizeTextForCustomerAndDealer(String(x.variantSummary));
+    if (x.series) x.series = sanitizeTextForCustomerAndDealer(String(x.series));
+    if (x.brand) x.brand = "NOVIQ";
+    for (const key of ["image", "imageKey", "image_key"]) if (x[key]) x[key] = dealerImagePath(x[key]);
+    if (x.attributes) x.attributes = dealerAttributes(x.attributes);
   }
   return clean;
 }

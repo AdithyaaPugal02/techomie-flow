@@ -10,9 +10,84 @@ import {
   isInternalVarni,
   DEFAULT_DEALER_DISCOUNT_CONFIG,
   DealerDiscountConfig,
+  DEALER_CATALOG_SQL,
+  dealerSupplierCode,
 } from "../../../lib/dealer-pricing";
 
 type R = Record<string, any>;
+
+// Filter groups: one choice can match several spellings in the price lists.
+const TECH_GROUPS = [
+  { label: "Wi-Fi", patterns: ["%wi-fi%", "%wifi%"] },
+  { label: "ZigBee", patterns: ["%zig%"] },
+  { label: "Remote / RF", patterns: ["%remote%", "%rf%", "%rx-tx%"] },
+  { label: "Bluetooth", patterns: ["%bluetooth%", "%ble%"] },
+  { label: "Matter / Thread", patterns: ["%matter%", "%thread%"] },
+  { label: "Sigmesh", patterns: ["%sigmesh%"] },
+  { label: "Wired", patterns: ["%wired%"] },
+  { label: "Standalone", patterns: ["%standalone%"] },
+];
+const MATERIAL_GROUPS = [
+  { label: "Glass", patterns: ["%glass%"] },
+  { label: "Acrylic", patterns: ["%acrylic%"] },
+  { label: "Aluminium", patterns: ["%alumin%"] },
+  { label: "Metal", patterns: ["%metal%"] },
+  { label: "Stainless steel", patterns: ["%stainless%", "%ss304%"] },
+  { label: "PC", patterns: ["pc", "pc %"] },
+];
+const likeMatch = (value: string, pattern: string) =>
+  new RegExp(`^${pattern.split("%").map((s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join(".*")}$`).test(value);
+const groupsOf = (groups: typeof TECH_GROUPS, value: unknown) => {
+  const v = String(value ?? "").toLowerCase();
+  return v ? groups.filter((g) => g.patterns.some((pt) => likeMatch(v, pt))).map((g) => g.label) : [];
+};
+// "2" and "2M" are the same panel size in the two price lists.
+const moduleLabel = (raw: unknown) => {
+  const v = String(raw ?? "").trim();
+  if (!v || v === "-" || /^standard$/i.test(v) || /per icon/i.test(v)) return "";
+  const n = v.match(/^(\d+)\s*M?$/i);
+  return n ? `${n[1]}M` : v.replace(/\s*SQ\.?$/i, "M square").replace(/^(\d+)M square$/, "$1M square");
+};
+const moduleValues = (label: string) => {
+  const n = label.match(/^(\d+)M$/i);
+  if (n) return [n[1], `${n[1]}M`];
+  const sq = label.match(/^(\d+)M square$/i);
+  return sq ? [`${sq[1]} SQ.`, `${sq[1]} SQ`] : [label];
+};
+const count = (m: Map<string, number>, k: string) => k && m.set(k, (m.get(k) || 0) + 1);
+const sorted = (m: Map<string, number>, numeric = false) =>
+  [...m.entries()]
+    .sort((a, b) => (numeric ? parseFloat(a[0]) - parseFloat(b[0]) || a[0].localeCompare(b[0]) : a[0].localeCompare(b[0])))
+    .map(([value, n]) => ({ value, count: n }));
+function buildFacets(rows: R[]) {
+  const categories = new Map<string, number>(),
+    subcategories = new Map<string, Map<string, number>>(),
+    series = new Map<string, Map<string, number>>(),
+    technology = new Map<string, number>(),
+    material = new Map<string, number>(),
+    modules = new Map<string, number>();
+  for (const r of rows) {
+    const cat = String(r.category || "Other");
+    count(categories, cat);
+    if (!subcategories.has(cat)) subcategories.set(cat, new Map());
+    if (r.subcategory) count(subcategories.get(cat)!, String(r.subcategory));
+    if (!series.has(cat)) series.set(cat, new Map());
+    if (r.series) count(series.get(cat)!, String(r.series));
+    for (const t of groupsOf(TECH_GROUPS, r.technology)) count(technology, t);
+    for (const t of groupsOf(MATERIAL_GROUPS, `${r.material || ""} ${r.finish || ""}`.trim())) count(material, t);
+    count(modules, moduleLabel(r.module));
+  }
+  return {
+    total: rows.length,
+    // Biggest categories first, so Smart switches leads the chips.
+    categories: sorted(categories).sort((a, b) => b.count - a.count || a.value.localeCompare(b.value)),
+    subcategories: Object.fromEntries([...subcategories].map(([c, m]) => [c, sorted(m)])),
+    series: Object.fromEntries([...series].map(([c, m]) => [c, sorted(m)])),
+    technology: TECH_GROUPS.map((g) => ({ value: g.label, count: technology.get(g.label) || 0 })).filter((x) => x.count),
+    material: MATERIAL_GROUPS.map((g) => ({ value: g.label, count: material.get(g.label) || 0 })).filter((x) => x.count),
+    modules: sorted(modules, true),
+  };
+}
 
 const safe = (
   r: R,
@@ -60,6 +135,8 @@ const safe = (
       base_price: sell,
       tax_rate: taxRate,
       internal_supplier: internalSupplier,
+      internal_supplier_code: internalSupplier === "Phlipton" ? "A" : internalSupplier === "Varni" ? "B" : "",
+      dealer_visible: dealerSupplierCode(r) !== "",
       auth_discount: authDiscount,
       auth_price: authPrice,
       auth_price_with_gst: authPriceWithGst,
@@ -131,7 +208,7 @@ export async function GET(req: Request) {
 
     if (id) {
       const item = await env.DB.prepare(
-        "SELECT p.*,v.id variant_id,v.name variant_name,v.sku,v.attributes,v.selling_price,v.minimum_price,v.purchase_cost,v.tax_rate variant_tax,v.hsn variant_hsn,v.warranty variant_warranty,v.image_key,v.active variant_active FROM products p JOIN variants v ON v.product_id=p.id WHERE v.id=?",
+        `SELECT p.*,v.id variant_id,v.name variant_name,v.sku,v.attributes,v.selling_price,v.minimum_price,v.purchase_cost,v.tax_rate variant_tax,v.hsn variant_hsn,v.warranty variant_warranty,v.image_key,v.active variant_active FROM products p JOIN variants v ON v.product_id=p.id WHERE v.id=?${isDealer ? ` AND v.active=1 AND ${DEALER_CATALOG_SQL}` : ""}`,
       )
         .bind(id)
         .first<R>();
@@ -139,7 +216,7 @@ export async function GET(req: Request) {
         return Response.json({ error: "Item not found" }, { status: 404 });
       const variants = (
           await env.DB.prepare(
-            "SELECT * FROM variants WHERE product_id=? ORDER BY name",
+            `SELECT v.* FROM variants v JOIN products p ON p.id=v.product_id WHERE v.product_id=?${isDealer ? ` AND v.active=1 AND ${DEALER_CATALOG_SQL}` : ""} ORDER BY v.name`,
           )
             .bind(item.id)
             .all<R>()
@@ -160,76 +237,83 @@ export async function GET(req: Request) {
       limit = reqLimit > 0 ? Math.min(3500, reqLimit) : 25,
       where = ["1=1"],
       args: unknown[] = [];
+    // Dealers only ever see the active NOVIQ supplier lines.
+    if (isDealer) where.push(DEALER_CATALOG_SQL, "v.active=1", "COALESCE(p.active,1)=1");
     for (const [k, col] of [
       ["category", "p.category"],
       ["subcategory", "p.subcategory"],
+      ["series", "p.series"],
       ["brand", "p.brand"],
       ["gst", "v.tax_rate"],
     ] as const) {
       const val = x.searchParams.get(k);
-      if (val) {
-        if (k === "category") {
-          const lower = val.toLowerCase();
-          if (lower.includes("doorlock") || lower.includes("door lock") || lower === "locks") {
-            where.push("(p.category = 'Door locks' OR p.category = 'Smart doorlocks' OR p.category = 'Door lock accessories')");
-          } else if (lower.includes("curtain")) {
-            where.push("(p.category = 'Curtains' OR p.category = 'Smart curtains')");
-          } else if (lower.includes("security")) {
-            where.push("(p.category IN ('Security', 'Security system', 'Sensors and controls', 'Doorbells', 'Video door phones'))");
-          } else if (lower.includes("gate") || lower.includes("barrier")) {
-            where.push("(p.category IN ('Gate automation', 'Door automation', 'Boom barriers', 'Window automation'))");
-          } else if (lower.includes("light")) {
-            where.push("(p.category IN ('Lighting', 'Lighting controls', 'Lighting accessories'))");
-          } else {
-            where.push(`${col}=?`);
-            args.push(val);
-          }
+      if (!val || (isDealer && k === "brand")) continue;
+      if (k === "category") {
+        const lower = val.toLowerCase();
+        if (lower.includes("doorlock") || lower.includes("door lock") || lower === "locks") {
+          where.push("(p.category = 'Door locks' OR p.category = 'Smart doorlocks' OR p.category = 'Door lock accessories')");
+        } else if (lower.includes("curtain")) {
+          where.push("(p.category = 'Curtains' OR p.category = 'Smart curtains')");
+        } else if (lower.includes("security")) {
+          where.push("(p.category IN ('Security', 'Security system', 'Sensors and controls', 'Doorbells', 'Video door phones'))");
+        } else if (lower.includes("gate") || lower.includes("barrier")) {
+          where.push("(p.category IN ('Gate automation', 'Door automation', 'Boom barriers', 'Window automation'))");
+        } else if (lower === "lighting" || lower.includes("lights")) {
+          where.push("(p.category IN ('Lighting', 'Lighting controls', 'Lighting accessories'))");
         } else {
           where.push(`${col}=?`);
           args.push(val);
         }
+      } else {
+        where.push(`${col}=?`);
+        args.push(val);
       }
     }
+    // Every word must match somewhere; hyphens are ignored so "wifi" finds "Wi-Fi".
     const searchTerms = (x.searchParams.get("q") || "")
       .trim()
       .toLowerCase()
+      .replace(/-/g, "")
       .split(/\s+/)
-      .filter(Boolean);
+      .filter(Boolean)
+      .slice(0, 8);
     const searchableColumns = [
       "p.name",
       "v.name",
       "v.sku",
-      "p.brand",
+      "p.series",
       "p.category",
       "p.subcategory",
-      "v.hsn",
+      "json_extract(v.attributes,'$.technology')",
+      "json_extract(v.attributes,'$.material')",
+      "json_extract(v.attributes,'$.finish')",
+      ...(isDealer ? [] : ["p.brand", "v.hsn"]),
     ];
     for (const term of searchTerms) {
       where.push(
-        `(${searchableColumns.map((column) => `LOWER(COALESCE(${column},'')) LIKE ?`).join(" OR ")})`,
+        `(${searchableColumns.map((column) => `REPLACE(LOWER(COALESCE(${column},'')),'-','') LIKE ?`).join(" OR ")})`,
       );
       args.push(...searchableColumns.map(() => `%${term}%`));
     }
     const technology = x.searchParams.get("technology");
     if (technology) {
-      if (/remote/i.test(technology)) {
-        where.push("v.attributes LIKE ?");
-        args.push("%Remote%");
-      } else if (/zig/i.test(technology)) {
-        where.push("v.attributes LIKE ?");
-        args.push("%Zig%");
-      } else if (/wifi|wi-fi/i.test(technology)) {
-        where.push("(v.attributes LIKE ? OR v.attributes LIKE ?)");
-        args.push("%Wi-Fi%", "%WiFi%");
-      } else {
-        where.push("v.attributes LIKE ?");
-        args.push(`%${technology}%`);
-      }
+      const patterns = TECH_GROUPS.find((g) => g.label.toLowerCase() === technology.toLowerCase())?.patterns
+        || [`%${technology.toLowerCase()}%`];
+      where.push(`(${patterns.map(() => "LOWER(COALESCE(json_extract(v.attributes,'$.technology'),'')) LIKE ?").join(" OR ")})`);
+      args.push(...patterns);
     }
     const material = x.searchParams.get("material");
     if (material) {
-      where.push("v.attributes LIKE ?");
-      args.push(`%${material}%`);
+      const patterns = MATERIAL_GROUPS.find((g) => g.label.toLowerCase() === material.toLowerCase())?.patterns
+        || [`%${material.toLowerCase()}%`];
+      where.push(`(${patterns.map(() => "LOWER(COALESCE(json_extract(v.attributes,'$.material'),'') || ' ' || COALESCE(json_extract(v.attributes,'$.finish'),'')) LIKE ?").join(" OR ")})`);
+      args.push(...patterns);
+    }
+    const moduleSize = x.searchParams.get("module");
+    if (moduleSize) {
+      const values = moduleValues(moduleSize);
+      where.push(`json_extract(v.attributes,'$.module') IN (${values.map(() => "?").join(",")})`);
+      args.push(...values);
     }
     const type = x.searchParams.get("type");
     if (type) {
@@ -239,7 +323,7 @@ export async function GET(req: Request) {
       args.push(type);
     }
     const active = x.searchParams.get("active");
-    if (active) {
+    if (active && !isDealer) {
       where.push("v.active=?");
       args.push(active === "active" ? 1 : 0);
     }
@@ -249,31 +333,53 @@ export async function GET(req: Request) {
     if (image === "no") where.push("(v.image_key IS NULL OR v.image_key='')");
     const min = x.searchParams.get("minPrice"),
       max = x.searchParams.get("maxPrice");
-    if (min) {
+    if (min && Number.isFinite(Number(min))) {
       where.push("v.selling_price>=?");
       args.push(Number(min));
     }
-    if (max) {
+    if (max && Number.isFinite(Number(max))) {
       where.push("v.selling_price<=?");
       args.push(Number(max));
     }
+    const sort = x.searchParams.get("sort") || "";
+    const orderBy =
+      sort === "price_asc" ? "v.selling_price ASC,p.name,v.name"
+      : sort === "price_desc" ? "v.selling_price DESC,p.name,v.name"
+      : sort === "name" ? "p.name,v.name"
+      : sort === "newest" ? "p.updated_at DESC,p.name,v.name"
+      : "p.category,p.subcategory,p.series,p.name,v.name";
     const base = `FROM variants v JOIN products p ON p.id=v.product_id WHERE ${where.join(" AND ")}`,
       count = await env.DB.prepare(`SELECT COUNT(*) total ${base}`)
         .bind(...args)
         .first<{ total: number }>(),
       rows = (
         await env.DB.prepare(
-          `SELECT p.id product_id,p.name,p.category,p.subcategory,p.brand,p.series,p.short_description,p.description,p.unit,p.tax_rate default_tax,p.warranty default_warranty,p.active product_active,p.updated_at,v.id variant_id,v.name variant_name,v.sku,v.attributes,v.selling_price,v.minimum_price,v.purchase_cost,v.tax_rate,v.hsn,v.warranty,v.image_key,v.active ${base} ORDER BY p.name,v.name LIMIT ? OFFSET ?`,
+          `SELECT p.id product_id,p.name,p.category,p.subcategory,p.brand,p.series,p.short_description,p.description,p.unit,p.tax_rate default_tax,p.warranty default_warranty,p.active product_active,p.updated_at,v.id variant_id,v.name variant_name,v.sku,v.attributes,v.selling_price,v.minimum_price,v.purchase_cost,v.tax_rate,v.hsn,v.warranty,v.image_key,v.active ${base} ORDER BY ${orderBy} LIMIT ? OFFSET ?`,
         )
           .bind(...args, limit, (p - 1) * limit)
           .all<R>()
       ).results.map((r) => safe(r, role, dealerTier, customDiscounts, discountConfig));
-    const filters = await env.DB.prepare(
-      "SELECT DISTINCT category,subcategory,brand FROM products ORDER BY category,subcategory,brand",
-    ).all();
-    const cleanFilters = isDealer
-      ? (filters.results as R[]).map((f) => ({ ...f, brand: "NOVIQ" }))
-      : filters.results;
+    // Filter choices come from what this user can actually see. They describe
+    // the whole catalogue, so the screen asks for them once (facets=1).
+    const wantFacets = x.searchParams.get("facets") === "1" || x.searchParams.get("grouped") === "1" || x.searchParams.get("grouped") === "true";
+    const facetRows: R[] = wantFacets
+      ? (
+          await env.DB.prepare(
+            `SELECT p.category,p.subcategory,p.series,p.brand,json_extract(v.attributes,'$.technology') technology,json_extract(v.attributes,'$.material') material,json_extract(v.attributes,'$.finish') finish,json_extract(v.attributes,'$.module') module FROM variants v JOIN products p ON p.id=v.product_id WHERE ${isDealer ? `${DEALER_CATALOG_SQL} AND v.active=1 AND COALESCE(p.active,1)=1` : "1=1"}`,
+          ).all<R>()
+        ).results
+      : [];
+    const facets = wantFacets ? buildFacets(facetRows) : undefined;
+    const cleanFilters = wantFacets
+      ? Array.from(
+          new Map(
+            facetRows.map((f) => {
+              const row = { category: f.category, subcategory: f.subcategory, brand: isDealer ? "NOVIQ" : f.brand };
+              return [`${row.category}|${row.subcategory}|${row.brand}`, row] as const;
+            }),
+          ).values(),
+        ).sort((a, b) => `${a.category}|${a.subcategory}`.localeCompare(`${b.category}|${b.subcategory}`))
+      : undefined;
 
     if (x.searchParams.get("grouped") === "1" || x.searchParams.get("grouped") === "true") {
       const modelsMap = new Map<string, R>();
@@ -353,6 +459,7 @@ export async function GET(req: Request) {
           pages: Math.ceil((count?.total || 0) / limit),
         },
         filters: cleanFilters,
+        facets,
       });
     }
 
@@ -365,6 +472,7 @@ export async function GET(req: Request) {
         pages: Math.ceil((count?.total || 0) / limit),
       },
       filters: cleanFilters,
+      facets,
     });
   } catch (e) {
     return e instanceof Response
@@ -519,11 +627,34 @@ export async function PATCH(req: Request) {
         .run();
       return Response.json({ ok: true, imageKey: imgKey });
     }
-    const attributes = {
+    // Keep what the form does not edit (module, source price list, ...) and
+    // remember which supplier line the item came from, so an edit never drops
+    // it from (or adds it to) the dealer catalogue by accident.
+    const before = await env.DB.prepare(
+      "SELECT v.sku,v.name,v.attributes,p.name product_name,p.series,p.brand FROM variants v JOIN products p ON p.id=v.product_id WHERE v.id=?",
+    )
+      .bind(id)
+      .first<R>();
+    let beforeAttrs: R = {};
+    try {
+      beforeAttrs = typeof before?.attributes === "string" ? JSON.parse(before.attributes || "{}") : before?.attributes || {};
+    } catch {}
+    const attributes: R = {
+      ...beforeAttrs,
       ...(p.attributes || {}),
       ...(p.sku && !String(p.sku).startsWith("TCM-") ? { supplierSku: p.sku } : {}),
-    },
-      sku = variantSku({ category: p.category }, id);
+    };
+    const requested = String(p.attributes?.dealerSupplier ?? "").toUpperCase();
+    if (["A", "B", "NONE"].includes(requested)) attributes.dealerSupplier = requested;
+    else {
+      // Automatic: follow the price list the item was imported from.
+      const unpinned = { ...beforeAttrs };
+      delete unpinned.dealerSupplier;
+      const code = before ? dealerSupplierCode({ ...before, attributes: unpinned, name: before.product_name || before.name }) : "";
+      if (code) attributes.dealerSupplier = code;
+      else delete attributes.dealerSupplier;
+    }
+    const sku = variantSku({ category: p.category }, id);
     await env.DB.prepare(
       "UPDATE products SET name=?,category=?,subcategory=?,brand=?,series=?,short_description=?,description=?,hsn=?,unit=?,tax_rate=?,warranty=?,active=?,updated_at=? WHERE id=?",
     )

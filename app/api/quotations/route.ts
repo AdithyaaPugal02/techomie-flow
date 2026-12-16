@@ -5,6 +5,10 @@ import {
   calculateDealerPrice,
   getDealerDiscountConfig,
   sanitizeTextForCustomerAndDealer,
+  isDealerCatalogItem,
+  dealerImagePath,
+  dealerSku,
+  undoDealerSku,
 } from "../../../lib/dealer-pricing";
 import { additionalDiscountAmount, additionalDiscountRatio } from "../../../lib/quote-discount";
 import { dealershipOf, ensureDealerCompany } from "../../../lib/dealer-company";
@@ -332,8 +336,9 @@ export async function POST(req: Request) {
     for (const item of items) {
       const v = item.variantId
         ? await env.DB.prepare("SELECT v.*,p.name product_name,p.brand,p.category,p.subcategory,p.series,p.active product_active FROM variants v JOIN products p ON p.id=v.product_id WHERE v.id=? AND v.active=1 AND p.active=1").bind(item.variantId).first<R>()
-        : await env.DB.prepare("SELECT v.*,p.name product_name,p.brand,p.category,p.subcategory,p.series,p.active product_active FROM variants v JOIN products p ON p.id=v.product_id WHERE v.sku=? AND v.active=1 AND p.active=1").bind(item.sku).first<R>();
+        : await env.DB.prepare("SELECT v.*,p.name product_name,p.brand,p.category,p.subcategory,p.series,p.active product_active FROM variants v JOIN products p ON p.id=v.product_id WHERE v.sku=? AND v.active=1 AND p.active=1").bind(isDealer ? undoDealerSku(item.sku) : item.sku).first<R>();
       if (!v && !item.custom) return Response.json({ error: `${item.name} is inactive or unavailable` }, { status: 409 });
+      if (v && isDealer && !isDealerCatalogItem(v)) return Response.json({ error: `${item.name} is not in the dealer catalogue` }, { status: 409 });
       if (v) {
         variantMap.set(item.variantId || item.sku, v);
         totalGrossValue += Number(v.selling_price || 0) * (Number(item.qty) || 1);
@@ -356,6 +361,8 @@ export async function POST(req: Request) {
           item.price = Number(v.selling_price);
           item.discount = Number(item.discount || 0);
           item.brand = "NOVIQ";
+          item.image = dealerImagePath(item.image);
+          item.sku = dealerSku(item.sku);
           item.name = sanitizeTextForCustomerAndDealer(String(item.name || v.name));
           item.description = sanitizeTextForCustomerAndDealer(String(item.description || v.product_name));
           delete item.purchaseCost;

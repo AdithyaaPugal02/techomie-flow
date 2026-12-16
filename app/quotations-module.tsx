@@ -377,7 +377,8 @@ function QuickEditContact({
 
 export const DEFAULT_COMPANY_DETAILS: Record<string, string> = TECHOMIE_COMPANY_DETAILS;
 
-export function isPhliptonItem(item: any): boolean {
+// Category A / B are the two NOVIQ supplier lines (see lib/dealer-pricing.ts).
+export function isCategoryAItem(item: any): boolean {
   if (!item) return false;
   const name = String(item.name || "").toLowerCase();
   const series = String(item.series || "").toLowerCase();
@@ -390,8 +391,6 @@ export function isPhliptonItem(item: any): boolean {
   const text = `${name} ${series} ${brand} ${sku} ${supplierSku} ${source} ${desc}`;
 
   return (
-    text.includes("phlipton") ||
-    text.includes("philpton") ||
     series.includes("titan") ||
     name.includes("titan") ||
     series.includes("luxeray") ||
@@ -399,16 +398,18 @@ export function isPhliptonItem(item: any): boolean {
     sku.startsWith("PN-") ||
     sku.startsWith("PH-") ||
     sku.startsWith("NQ-PH-") ||
+    sku.startsWith("NQ-CA-") ||
     sku.includes("-TT-") ||
     sku.includes("-LX-") ||
     supplierSku.startsWith("PN-") ||
-    image.includes("phlipton")
+    image.includes("/cat-a/") ||
+    String(item.attributes?.dealerSupplier || "").toUpperCase() === "A"
   );
 }
 
-export function isVarniItem(item: any): boolean {
+export function isCategoryBItem(item: any): boolean {
   if (!item) return false;
-  if (isPhliptonItem(item)) return false;
+  if (isCategoryAItem(item)) return false;
   const name = String(item.name || "").toLowerCase();
   const series = String(item.series || "").toLowerCase();
   const brand = String(item.brand || "").toLowerCase();
@@ -419,7 +420,7 @@ export function isVarniItem(item: any): boolean {
   const text = `${name} ${series} ${brand} ${sku} ${category} ${subcategory} ${source}`;
 
   return (
-    text.includes("varni") ||
+    String(item.attributes?.dealerSupplier || "").toUpperCase() === "B" ||
     text.includes("fan") ||
     name.includes("fan") ||
     series.includes("fan") ||
@@ -442,8 +443,8 @@ export const getMainDealerRate = () => mainDealerRate;
 export function getDealerItemDiscount(item: any, dealerTier: string = "sub_dealer", quoteGrossValue: number = 0): number {
   if (dealerTier === "main_dealer") return mainDealerRate;
   if (dealerTier === "authorized") {
-    if (isPhliptonItem(item)) return 40;
-    if (isVarniItem(item)) return 30;
+    if (isCategoryAItem(item)) return 40;
+    if (isCategoryBItem(item)) return 30;
     return 0;
   }
   if (dealerTier === "sub_dealer") {
