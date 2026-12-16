@@ -946,7 +946,67 @@ function DealerProfileManager({
   );
 }
 
+function MainDealerTierView({ dealerInfo }: { dealerInfo: R }) {
+  const rate = Number(dealerInfo.discountRules?.rate ?? 45);
+  const [simValue, setSimValue] = useState<number>(250000);
+  const savings = (simValue * rate) / 100;
+  return (
+    <div style={{ display: "flex", flexDirection: "column", gap: "20px" }}>
+      <div
+        style={{
+          background: "linear-gradient(135deg, #451a03 0%, #92400e 100%)",
+          borderRadius: "16px",
+          padding: "26px",
+          color: "#fff",
+          border: "1px solid #f59e0b",
+          display: "flex",
+          justifyContent: "space-between",
+          alignItems: "center",
+          flexWrap: "wrap",
+          gap: "16px",
+        }}
+      >
+        <div>
+          <span style={{ background: "#f59e0b", color: "#451a03", fontSize: "11px", fontWeight: 800, padding: "4px 10px", borderRadius: "999px", letterSpacing: "0.5px" }}>
+            👑 MAIN DEALERSHIP
+          </span>
+          <h2 style={{ margin: "12px 0 6px", fontSize: "22px", color: "#fff" }}>Main Dealership Tier</h2>
+          <p style={{ margin: 0, color: "#fde68a", fontSize: "14px", maxWidth: "600px", lineHeight: 1.5 }}>
+            You get a flat {rate}% discount on every NOVIQ product, applied automatically in the Quotation Builder.
+          </p>
+        </div>
+        <div style={{ textAlign: "right", minWidth: "200px" }}>
+          <small style={{ color: "#fde68a", display: "block", fontSize: "11px", textTransform: "uppercase", letterSpacing: "1px", fontWeight: 700 }}>
+            Primary Entitlement
+          </small>
+          <b style={{ fontSize: "24px", display: "block", marginTop: "4px" }}>{rate}% Off</b>
+          <span style={{ fontSize: "12px", color: "#fbbf24" }}>All products</span>
+        </div>
+      </div>
+      <div style={{ background: "#fff", border: "1px solid #e2e8f0", borderRadius: "14px", padding: "20px" }}>
+        <label style={{ display: "flex", alignItems: "center", gap: "12px", flexWrap: "wrap", fontSize: "13px", fontWeight: 600, color: "#475569" }}>
+          Quotation value (₹)
+          <input
+            type="number"
+            value={simValue}
+            onChange={(e) => setSimValue(Number(e.target.value) || 0)}
+            style={{ padding: "8px 12px", borderRadius: "8px", border: "1px solid #cbd5e1", minWidth: "200px" }}
+          />
+        </label>
+        <p style={{ margin: "12px 0 0", fontSize: "14px", color: "#0f172a" }}>
+          Save <b style={{ color: "#16a34a" }}>₹{savings.toLocaleString("en-IN")}</b> · Net cost <b>₹{(simValue - savings).toLocaleString("en-IN")}</b>
+        </p>
+      </div>
+    </div>
+  );
+}
+
 function DealerTierView({ dealerInfo }: { dealerInfo: R }) {
+  if (dealerInfo.dealerTier === "main_dealer") return <MainDealerTierView dealerInfo={dealerInfo} />;
+  return <PartnerTierView dealerInfo={dealerInfo} />;
+}
+
+function PartnerTierView({ dealerInfo }: { dealerInfo: R }) {
   const tier = dealerInfo.dealerTier || "sub_dealer";
   const isAuthorized = tier === "authorized";
   const [simValue, setSimValue] = useState<number>(250000);
@@ -1338,14 +1398,15 @@ function Users({
   const toggleDealerTier = async (u: R) => {
     const perms = typeof u.permissions === "string" ? JSON.parse(u.permissions) : (u.permissions || {});
     const currentTier = perms.dealerTier || "sub_dealer";
-    const nextTier = currentTier === "authorized" ? "sub_dealer" : "authorized";
+    const order = ["main_dealer", "authorized", "sub_dealer"];
+    const nextTier = order[(order.indexOf(currentTier) + 1) % order.length];
     const r = await fetch("/api/users", {
       method: "PATCH",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ id: u.id, dealerTier: nextTier }),
     });
     const d = await r.json();
-    notice(r.ok ? `${u.name} tier switched to ${nextTier === "authorized" ? "Authorised Dealer" : "Sub Dealer"}` : (d.error || "Failed to switch tier"));
+    notice(r.ok ? `${u.name} tier switched to ${nextTier === "main_dealer" ? "Main Dealership" : nextTier === "authorized" ? "Authorised Dealer" : "Sub Dealer"}` : (d.error || "Failed to switch tier"));
     if (r.ok) reload();
   };
 
@@ -1597,6 +1658,7 @@ function Users({
                   {u.role === "dealer" && (() => {
                     const perms = typeof u.permissions === "string" ? JSON.parse(u.permissions) : (u.permissions || {});
                     const tier = perms.dealerTier || "sub_dealer";
+                    const isMain = tier === "main_dealer";
                     const isAuth = tier === "authorized";
                     return (
                       <span
@@ -1608,12 +1670,12 @@ function Users({
                           fontWeight: 700,
                           padding: "2px 8px",
                           borderRadius: "4px",
-                          background: isAuth ? "#fef3c7" : "#e0f2fe",
-                          color: isAuth ? "#92400e" : "#0369a1",
-                          border: `1px solid ${isAuth ? "#fde68a" : "#bae6fd"}`,
+                          background: isMain ? "#fed7aa" : isAuth ? "#fef3c7" : "#e0f2fe",
+                          color: isMain ? "#7c2d12" : isAuth ? "#92400e" : "#0369a1",
+                          border: `1px solid ${isMain ? "#fdba74" : isAuth ? "#fde68a" : "#bae6fd"}`,
                         }}
                       >
-                        {isAuth ? "★ Authorised (40% / 30%)" : "🏷️ Sub Dealer (20% / 25%)"}
+                        {isMain ? "👑 Main Dealership (45%)" : isAuth ? "★ Authorised (40% / 30%)" : "🏷️ Sub Dealer (20% / 25%)"}
                       </span>
                     );
                   })()}
@@ -1666,7 +1728,7 @@ function Users({
                       <button
                         type="button"
                         onClick={() => toggleDealerTier(u)}
-                        title="Toggle dealer tier between Authorised Dealer and Sub Dealer"
+                        title="Cycle dealer tier: Main Dealership → Authorised Dealer → Sub Dealer"
                         style={{
                           padding: "6px 10px",
                           fontSize: "12px",
@@ -1892,11 +1954,14 @@ function Users({
                       onChange={(e) => setForm({ ...form, dealerTier: e.target.value })}
                       style={{ marginTop: "6px" }}
                     >
+                      <option value="main_dealer">👑 Main Dealership (45% on all products)</option>
                       <option value="authorized">🌟 Authorised Dealer (40% Category A, 30% Category B)</option>
                       <option value="sub_dealer">🏷️ Sub Dealer (20% up to 2L, 25% over 2L)</option>
                     </select>
                     <small style={{ color: "#701a75", display: "block", marginTop: "4px" }}>
-                      {form.dealerTier === "authorized"
+                      {form.dealerTier === "main_dealer"
+                        ? "Main dealerships receive a flat 45% discount on every product."
+                        : form.dealerTier === "authorized"
                         ? "Authorised dealers receive 40% discount on Category A items and 30% discount on Category B items."
                         : "Sub dealers receive 20% discount on orders up to ₹2,00,000 and 25% discount on orders exceeding ₹2,00,000."}
                     </small>

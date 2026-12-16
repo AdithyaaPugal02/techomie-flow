@@ -3,6 +3,7 @@ import { env } from "cloudflare:workers";
 import { getDb } from "../../../db";
 import { auditLog, sessions, users } from "../../../db/schema";
 import { clearSession, hashPassword, randomToken, requireUser } from "../../../lib/auth";
+import { normalizeDealerTier, type DealerTier } from "../../../lib/dealer-pricing";
 
 export async function GET() {
   try {
@@ -35,7 +36,7 @@ export async function POST(req: Request) {
       password?: string;
       role?: "admin" | "crm" | "sales" | "technician" | "dealer";
       active?: boolean;
-      dealerTier?: "authorized" | "sub_dealer";
+      dealerTier?: DealerTier;
       dealership?: Record<string, any>;
     };
     if (!p.name?.trim() || !p.email?.includes("@") || (p.password?.length ?? 0) < 6 || !p.role) {
@@ -44,7 +45,7 @@ export async function POST(req: Request) {
     const db = getDb(), id = crypto.randomUUID(), salt = randomToken(), now = new Date().toISOString();
     const perms: Record<string, any> = {};
     if (p.role === "dealer") {
-      perms.dealerTier = p.dealerTier || "sub_dealer";
+      perms.dealerTier = normalizeDealerTier(p.dealerTier);
       if (p.dealership) perms.dealership = p.dealership;
     }
     try {
@@ -80,7 +81,7 @@ export async function PATCH(req: Request) {
       phone?: string;
       active?: boolean;
       role?: "admin" | "crm" | "sales" | "technician" | "dealer";
-      dealerTier?: "authorized" | "sub_dealer";
+      dealerTier?: DealerTier;
       dealership?: Record<string, any>;
       permissions?: any;
       password?: string;
@@ -101,7 +102,7 @@ export async function PATCH(req: Request) {
       try {
         curPerms = typeof existing[0]?.permissions === "string" ? JSON.parse(existing[0].permissions) : (existing[0]?.permissions || {});
       } catch {}
-      if (p.dealerTier) curPerms.dealerTier = p.dealerTier;
+      if (p.dealerTier) curPerms.dealerTier = normalizeDealerTier(p.dealerTier);
       if (p.dealership) curPerms.dealership = { ...(curPerms.dealership || {}), ...p.dealership };
       if (p.permissions) curPerms = { ...curPerms, ...p.permissions };
       changes.permissions = curPerms as any;

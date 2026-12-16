@@ -2,7 +2,24 @@ import { getDb } from "../db";
 import { settings, dealerInvoiceSequences } from "../db/schema";
 import { eq } from "drizzle-orm";
 
+export type DealerTier = "main_dealer" | "authorized" | "sub_dealer";
+
+export const DEALER_TIERS: DealerTier[] = ["main_dealer", "authorized", "sub_dealer"];
+
+/** Anything unknown falls back to the lowest tier. */
+export function normalizeDealerTier(value: unknown): DealerTier {
+  return value === "main_dealer" || value === "authorized" ? value : "sub_dealer";
+}
+
+export function dealerTierLabel(tier: unknown): string {
+  const t = normalizeDealerTier(tier);
+  return t === "main_dealer" ? "Main Dealership" : t === "authorized" ? "Authorised Dealer" : "Sub Dealer";
+}
+
 export interface DealerDiscountConfig {
+  mainDealer: {
+    discount: number;
+  };
   authorized: {
     phliptonDiscount: number;
     varniDiscount: number;
@@ -16,6 +33,9 @@ export interface DealerDiscountConfig {
 }
 
 export const DEFAULT_DEALER_DISCOUNT_CONFIG: DealerDiscountConfig = {
+  mainDealer: {
+    discount: 45,
+  },
   authorized: {
     phliptonDiscount: 40,
     varniDiscount: 30,
@@ -166,6 +186,9 @@ export async function getDealerDiscountConfig(): Promise<DealerDiscountConfig> {
     if (rows[0]?.value) {
       const val = typeof rows[0].value === "string" ? JSON.parse(rows[0].value) : rows[0].value;
       return {
+        mainDealer: {
+          discount: Number(val?.mainDealer?.discount ?? DEFAULT_DEALER_DISCOUNT_CONFIG.mainDealer.discount),
+        },
         authorized: {
           phliptonDiscount: Number(val?.authorized?.phliptonDiscount ?? DEFAULT_DEALER_DISCOUNT_CONFIG.authorized.phliptonDiscount),
           varniDiscount: Number(val?.authorized?.varniDiscount ?? DEFAULT_DEALER_DISCOUNT_CONFIG.authorized.varniDiscount),
@@ -189,13 +212,19 @@ export async function getDealerDiscountConfig(): Promise<DealerDiscountConfig> {
  */
 export function calculateDealerDiscount(
   item: any,
-  dealerTier: "authorized" | "sub_dealer" | string = "sub_dealer",
+  dealerTier: DealerTier | string = "sub_dealer",
   grossEligibleValue: number = 0,
   customDiscounts?: any,
   config: DealerDiscountConfig = DEFAULT_DEALER_DISCOUNT_CONFIG
 ): number {
   const itemAttrs = typeof item?.attributes === "string" ? (() => { try { return JSON.parse(item.attributes); } catch { return {}; } })() : (item?.attributes || {});
   const itemDiscounts = item?.dealerDiscounts || itemAttrs?.dealerDiscounts;
+
+  // Main dealerships get one flat rate on every product.
+  if (dealerTier === "main_dealer") {
+    const rate = customDiscounts?.mainDiscount;
+    return Number(rate !== undefined && rate !== null && rate !== "" ? rate : config.mainDealer?.discount ?? 45);
+  }
 
   if (dealerTier === "authorized") {
     if (itemDiscounts?.authorizedDiscount !== undefined && itemDiscounts.authorizedDiscount !== null && itemDiscounts.authorizedDiscount !== "") {
