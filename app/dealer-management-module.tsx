@@ -426,6 +426,7 @@ export default function DealerManagementModule({
 
       {/* Header */}
       <div
+        className="dealerhero"
         style={{
           display: "flex",
           justifyContent: "space-between",
@@ -438,6 +439,7 @@ export default function DealerManagementModule({
         <div>
           <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>
             <span
+              className="dealerhero-icon"
               style={{
                 fontSize: "24px",
                 background: "#f0fdf4",

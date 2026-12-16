@@ -190,3 +190,187 @@
   /* Attendance: "Refresh GPS" broke onto two lines. */
   .att-loc-header button { white-space: nowrap; flex-shrink: 0; }
 }
+
+/* =======================================================================
+ * 5. Responsive polish (every screen size)
+ *
+ * Breakpoints used below match the rest of the app:
+ *   > 1280 desktop, 961-1280 laptop, 761-960 tablet, <= 760 phone.
+ * ===================================================================== */
+
+@media screen {
+  /* Same page frame on every page: content is capped at 1680px and centred,
+     so very wide monitors don't stretch tables edge to edge, and pages that
+     had their own caps (1300 / 1400 / 1600px, left or centre aligned) now
+     line up with the rest. */
+  .workspace > :not(header) {
+    max-width: 1680px !important;
+    margin-left: auto !important;
+    margin-right: auto !important;
+  }
+  .workspace > .kb-container .kb-body,
+  .workspace > .acad-container .acad-main { max-width: none; padding-left: 28px; padding-right: 28px; }
+
+  /* Header breadcrumb: the "Techomie Flow" link was drawn as a bordered box. */
+  .workspace > header .crumb button {
+    border: 0 !important;
+    background: transparent !important;
+    box-shadow: none !important;
+    padding: 0 !important;
+    min-height: 0 !important;
+    color: #667085 !important;
+    font-weight: 500 !important;
+  }
+
+  /* Search fields that draw their own box (header search, Overview filter,
+     Leads and Items search) also got the global input border, so a second
+     box sat inside the first. Selector is 0,4,1 to beat the global
+     `.workspace :is(input,select,textarea):not(...)` rule (0,3,1). */
+  .workspace :is(.globalsearch, .leadsearch, .itemssearch) > input:not([type="checkbox"]):not([type="radio"]) {
+    border: 0 !important;
+    background: transparent !important;
+    box-shadow: none !important;
+    padding-left: 0 !important;
+    padding-right: 0 !important;
+    min-height: 0 !important;
+  }
+
+  /* Hero action buttons ("Export filtered", "Add Lead", "Create Project")
+     broke over two lines at laptop and tablet widths. */
+  .modulehero button, .heroactions button, .leadhero button, .customerhero button,
+  .itemshero button, .projecthero button, .controltop button { white-space: nowrap; }
+
+  /* Stat cards: fit as many per row as there is room for, instead of a fixed
+     two columns below 1024px (four cards became a 2x2 block of half-empty
+     boxes on laptops and tablets). */
+  .statgrid, .summarycards, .customerstats, .svstats, .projectstats {
+    grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)) !important;
+  }
+
+  /* "Recent payments / service / tasks" header: title and search box share
+     the row and the title wraps when space runs out. */
+  .recordtools { flex-wrap: wrap; gap: 10px 16px; }
+  .recordtools h2 { white-space: nowrap; }
+}
+
+/* Laptop: the header ran out of room, squeezing the search box down to a
+   few letters. Drop the secondary bits first. */
+@media screen and (max-width: 1280px) {
+  .workspace > header .save,
+  .workspace > header .searchhint { display: none !important; }
+  .workspace > header .crumb > button,
+  .workspace > header .crumb > i { display: none !important; }
+  .workspace > header .globalsearch { min-width: 180px; }
+}
+@media screen and (min-width: 961px) and (max-width: 1280px) {
+  .workspace > :not(header):not(.kb-container):not(.acad-container) {
+    padding-left: 24px !important;
+    padding-right: 24px !important;
+  }
+  .workspace > .kb-container .kb-body,
+  .workspace > .acad-container .acad-main { padding-left: 24px; padding-right: 24px; }
+}
+
+/* Tablet (761-960px): the sidebar turns into a slide-out menu here, but a
+   later `.workspace { margin-left: 252px !important }` rule still reserved
+   its space, leaving a 252px blank strip and squeezing every page into a
+   ~500px column. */
+@media screen and (max-width: 960px) {
+  .workspace,
+  .navcollapsed .workspace { margin-left: 0 !important; width: 100% !important; }
+  .workspace > :not(header):not(.kb-container):not(.acad-container) {
+    padding-left: 20px !important;
+    padding-right: 20px !important;
+  }
+  .workspace > .kb-container .kb-body,
+  .workspace > .acad-container .acad-main { padding-left: 20px; padding-right: 20px; }
+}
+
+/* Phones and small tablets. Several modules switch to their phone layout at
+   768px and others at 760px; this block covers both. */
+@media screen and (max-width: 768px) {
+  /* Page heroes stack in a column here; a leftover align-items:flex-end
+     pushed the Items title against the right edge at 761-768px. */
+  .modulehero, .controltop, .leadhero, .customerhero, .itemshero, .projecthero {
+    align-items: flex-start !important;
+  }
+  .modulehero > *, .controltop > *, .leadhero > *, .customerhero > *, .itemshero > *, .projecthero > * { min-width: 0; max-width: 100%; }
+  :is(.modulehero, .controltop, .leadhero, .customerhero, .itemshero, .projecthero) > div:first-child { width: 100%; }
+
+  /* Items list in card mode: the column header row was still shown as a
+     jumbled two-column block, and Price / View / Delete stacked vertically
+     in the middle of each card. */
+  .itemsmaster .itemsrow.itemshead { display: none !important; }
+  .itemsmaster .itemsrow .col-actions {
+    flex-direction: row !important;
+    flex-wrap: wrap !important;
+    justify-content: flex-start !important;
+  }
+  .itemsmaster .itemsrow .col-actions button { flex: 1 1 0 !important; }
+
+  /* Overview filter search: stacked in a column, its 240px flex-basis
+     became its height. */
+  .controlfilters .globalsearch { flex: 0 0 auto !important; height: 44px; width: 100%; }
+
+  .workspace > .kb-container .kb-body,
+  .workspace > .acad-container .acad-main { padding-left: 16px; padding-right: 16px; }
+
+  /* Overview quick actions: the row was right-aligned and scrollable, so the
+     first buttons ("Add Lead", "Create Quote") were cut off on the left and
+     could not be scrolled to. Show them as a tidy two-column grid. */
+  .controlroom .quickactions {
+    display: grid !important;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    overflow: visible !important;
+    justify-content: stretch !important;
+  }
+  .controlroom .quickactions button { width: 100%; justify-content: center; text-align: center; }
+
+  /* Stat cards: two per row on phones. */
+  .statgrid, .summarycards, .customerstats, .svstats, .projectstats {
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+  }
+
+  /* Recent records header: search box under the title, full width. */
+  .recordtools h2 { flex: 1 1 100%; }
+  .recordtools input { flex: 1 1 100%; width: 100%; }
+
+  /* Dealer Management header: the icon took a column of its own, pushing
+     the title into a narrow strip. */
+  .dealerhero-icon { display: none !important; }
+  .dealerhero h1 { font-size: 26px !important; line-height: 1.2; }
+}
+
+/* Generic record rows (Payments, Service, Tasks): Edit / Archive / Delete
+   overflowed past the card edge on laptops and tablets, and on phones the
+   buttons squeezed the record title down to "PAY-338...". */
+@media screen and (min-width: 769px) and (max-width: 1280px) {
+  .record { grid-template-columns: 110px minmax(0, 1fr) minmax(0, 1fr) auto !important; }
+  .record > b, .record > small { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+}
+@media screen and (max-width: 768px) {
+  .record { grid-template-columns: minmax(0, 1fr) !important; }
+  .record > span:first-child, .record > b, .record > small { grid-column: 1 !important; }
+  .record > .rowactions {
+    grid-column: 1 !important;
+    grid-row: auto !important;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    justify-content: flex-start;
+    margin-top: 6px;
+  }
+}
+
+/* Settings on phones: the section menu became a sideways strip of
+   full-width buttons, so only "Company Profile" was visible and the other
+   16 sections looked missing. Size each button to its label instead. */
+@media screen and (max-width: 760px) {
+  .settingslayout > nav { gap: 6px; }
+  .settingslayout > nav button {
+    width: auto !important;
+    min-width: 0 !important;
+    flex: 0 0 auto !important;
+    white-space: nowrap;
+  }
+}
