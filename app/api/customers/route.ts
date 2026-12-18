@@ -2,6 +2,7 @@ import { env } from "cloudflare:workers";
 import { requireUser } from "../../../lib/auth";
 import { customerCode } from "../../../lib/identifiers";
 import { loadCustomerLedger } from "../../../lib/customer-ledger";
+import { isMissingPaymentsCustomerId, warnMissingPaymentsCustomerId } from "../../../lib/schema-drift";
 type R = Record<string, any>;
 const t = () => new Date().toISOString();
 const log = (u: string, a: string, id: string) =>
@@ -344,13 +345,28 @@ export async function GET(req: Request) {
       where.push("c.city LIKE ?");
       args.push(`%${city}%`);
     }
-    const rows = (
-      await env.DB.prepare(
-        `SELECT c.*,u.name assigned_name,(SELECT COUNT(*) FROM customer_sites s WHERE s.customer_id=c.id AND s.archived=0)site_count,(SELECT COUNT(*) FROM projects pr WHERE pr.customer_id=c.id AND pr.archived=0)project_count,(SELECT COALESCE(SUM(i.grand_total),0) FROM tax_invoices i WHERE i.customer_id=c.id AND i.status NOT IN('Draft','Cancelled'))invoiced,((SELECT COALESCE(SUM(p.amount),0)FROM invoice_payments p JOIN tax_invoices i ON i.id=p.invoice_id WHERE i.customer_id=c.id)+(SELECT COALESCE(SUM(p.amount),0)FROM payments p WHERE p.archived=0 AND p.customer_id=c.id))received FROM customers c LEFT JOIN users u ON u.id=c.assigned_to WHERE ${where.join(" AND ")} ORDER BY c.created_at DESC LIMIT 500`,
-      )
-        .bind(...args)
-        .all<R>()
-    ).results;
+    // Payments not tied to an invoice: matched on payments.customer_id once the
+    // customer-payments migration has run, otherwise through the project or quotation.
+    const listSql = (otherPayments: string) =>
+      `SELECT c.*,u.name assigned_name,(SELECT COUNT(*) FROM customer_sites s WHERE s.customer_id=c.id AND s.archived=0)site_count,(SELECT COUNT(*) FROM projects pr WHERE pr.customer_id=c.id AND pr.archived=0)project_count,(SELECT COALESCE(SUM(i.grand_total),0) FROM tax_invoices i WHERE i.customer_id=c.id AND i.status NOT IN('Draft','Cancelled'))invoiced,((SELECT COALESCE(SUM(p.amount),0)FROM invoice_payments p JOIN tax_invoices i ON i.id=p.invoice_id WHERE i.customer_id=c.id)+(${otherPayments}))received FROM customers c LEFT JOIN users u ON u.id=c.assigned_to WHERE ${where.join(" AND ")} ORDER BY c.created_at DESC LIMIT 500`;
+    let rows: R[];
+    try {
+      rows = (
+        await env.DB.prepare(listSql("SELECT COALESCE(SUM(p.amount),0)FROM payments p WHERE p.archived=0 AND p.customer_id=c.id"))
+          .bind(...args)
+          .all<R>()
+      ).results;
+    } catch (e) {
+      if (!isMissingPaymentsCustomerId(e)) throw e;
+      warnMissingPaymentsCustomerId("customers list");
+      rows = (
+        await env.DB.prepare(
+          listSql("SELECT COALESCE(SUM(p.amount),0)FROM payments p LEFT JOIN projects pj ON pj.id=p.project_id LEFT JOIN quotations q ON q.id=p.quotation_id WHERE p.archived=0 AND COALESCE(pj.customer_id,q.customer_id)=c.id"),
+        )
+          .bind(...args)
+          .all<R>()
+      ).results;
+    }
     const users = (
       await env.DB.prepare(
         "SELECT id,name,role FROM users WHERE active=1 AND role!='dealer' ORDER BY name",
