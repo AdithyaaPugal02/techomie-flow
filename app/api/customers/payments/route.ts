@@ -1,5 +1,6 @@
 import { env } from "cloudflare:workers";
 import { requireUser } from "../../../../lib/auth";
+import { CUSTOMER_PAYMENTS_MIGRATION, isMissingPaymentsCustomerId } from "../../../../lib/schema-drift";
 
 type R = Record<string, any>;
 const MODES = ["Bank Transfer", "UPI", "Cash", "Cheque", "Card", "Other"];
@@ -83,7 +84,9 @@ export async function POST(req: Request) {
   } catch (e) {
     return e instanceof Response
       ? e
-      : Response.json({ error: e instanceof Error ? e.message : "Unable to record the payment" }, { status: 500 });
+      : isMissingPaymentsCustomerId(e)
+        ? Response.json({ error: `The database is missing the customer payments update. Run supabase/migrations/${CUSTOMER_PAYMENTS_MIGRATION} in the Supabase SQL editor, then try again.` }, { status: 503 })
+        : Response.json({ error: e instanceof Error ? e.message : "Unable to record the payment" }, { status: 500 });
   }
 }
 
