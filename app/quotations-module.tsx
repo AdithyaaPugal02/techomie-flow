@@ -3955,7 +3955,7 @@ function Builder({ snap, set, locked, openPicker, role, dealerTier = "sub_dealer
                   <span>
                     {money(
                       (r.items || []).reduce(
-                        (a: number, x: R) => a + line(x).total,
+                        (a: number, x: R) => a + line(x).taxable,
                         0,
                       ),
                     )}
@@ -4268,7 +4268,7 @@ function Builder({ snap, set, locked, openPicker, role, dealerTier = "sub_dealer
                       </label>
                       <div className="qitem-num-field qitem-total-col">
                         <small className="field-lbl">Total</small>
-                        <strong className="qitem-total-val">{money(line(x).total)}</strong>
+                        <strong className="qitem-total-val">{money(line(x).taxable)}</strong>
                       </div>
                       {role === "admin" && (
                         <div
@@ -4908,7 +4908,7 @@ function QuoteItemEditor({ item: x, update, close, role, taxMode, onRemove }: {
             <button type="button" className="qie-remove" onClick={() => { onRemove(); close(); }}>Remove item</button>
           )}
           <span className="qie-total">
-            Line total {money(line(x).total)}
+            Line total (excl. GST) {money(line(x).taxable)}
           </span>
           <button type="button" className="primary" onClick={close}>Done</button>
         </footer>
@@ -6208,7 +6208,7 @@ function QuotePaper({ quote, snap, totals }: R) {
                     {wholeQty(x.qty)} {x.unit}
                   </i>
                   <i>{money(x.price)}</i>
-                  <strong>{money(line(x).total)}</strong>
+                  <strong>{money(line(x).taxable)}</strong>
                 </div>
               ))}
             </div>
