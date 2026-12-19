@@ -1007,7 +1007,7 @@ export default function Home() {
                           <b>{p.qty}</b>
                           <button onClick={() => changeQty(i, 1)}>＋</button>
                         </div>
-                        <strong>{money(lineTaxable(p) + lineTax(p))}</strong>
+                        <strong>{money(lineTaxable(p))}</strong>
                         <span className="lineactions">
                           <button
                             onClick={() =>
@@ -2430,7 +2430,7 @@ function EditQuoteItemModal({
           <div className="wide calcpreview">
             <span>List: {money(base)}</span>
             <span>After discount: {money(taxable)}</span>
-            <b>Line total: {money(taxable + tax)}</b>
+            <b>Line total (excl. GST): {money(taxable)}</b>
           </div>
         </div>
         <div className="modalactions">
