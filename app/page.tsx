@@ -2430,7 +2430,7 @@ function EditQuoteItemModal({
           <div className="wide calcpreview">
             <span>List: {money(base)}</span>
             <span>After discount: {money(taxable)}</span>
-            <b>Line total (excl. GST): {money(taxable)}</b>
+            <b>Line total: {money(taxable)}</b>
           </div>
         </div>
         <div className="modalactions">

@@ -4908,7 +4908,7 @@ function QuoteItemEditor({ item: x, update, close, role, taxMode, onRemove }: {
             <button type="button" className="qie-remove" onClick={() => { onRemove(); close(); }}>Remove item</button>
           )}
           <span className="qie-total">
-            Line total (excl. GST) {money(line(x).taxable)}
+            Line total {money(line(x).taxable)}
           </span>
           <button type="button" className="primary" onClick={close}>Done</button>
         </footer>
@@ -7593,7 +7593,7 @@ function estimateBoqRowMm(item: R): number {
                         <th className="th-rate" style={{ width: "66px", textAlign: "right" }}>PRICE</th>
                         <th className="th-disc" style={{ width: "38px", textAlign: "center" }}>DISC %</th>
                         <th className="th-discamt" style={{ width: "58px", textAlign: "right" }}>DISC. PRICE</th>
-                        <th className="th-amt" style={{ width: "76px", textAlign: "right" }}>TOTAL<br />EXCL. GST</th>
+                        <th className="th-amt" style={{ width: "76px", textAlign: "right" }}>TOTAL</th>
                       </tr>
                     </thead>
                     <tbody>
@@ -8112,7 +8112,7 @@ function QuotePaperMinimal({ quote, snap, totals, branding: companyBranding = {}
             <th style={{ width: "68px", textAlign: "right" }}>PRICE</th>
             <th style={{ width: "40px", textAlign: "center" }}>DISC %</th>
             <th style={{ width: "58px", textAlign: "right" }}>DISC. PRICE</th>
-            <th style={{ width: "75px", textAlign: "right" }}>TOTAL<br />EXCL. GST</th>
+            <th style={{ width: "75px", textAlign: "right" }}>TOTAL</th>
           </tr>
         </thead>
         <tbody>
