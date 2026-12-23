@@ -210,7 +210,7 @@ img[src^="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP"] {
 }
 
 /* ---------- Quotation: two-line price headers -----------------------------
-   "Disc. price" and "Total (excl. GST)" are longer than their columns, so
+   Long price headers such as "Disc. price" are wider than their columns, so
    they wrap onto two lines instead of being cut off. */
 .qpaper .qboqtable thead th.th-discamt,
 .qpaper .qboqtable thead th.th-amt,
