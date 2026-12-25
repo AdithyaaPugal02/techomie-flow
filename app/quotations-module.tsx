@@ -13,6 +13,21 @@ import { createPortal } from "react-dom";
 import CustomerPicker from "./customer-picker";
 import { additionalDiscountAmount, additionalDiscountLabel, readAdditionalDiscount } from "../lib/quote-discount";
 import { ensureDealerCompany, TECHOMIE_COMPANY_DETAILS } from "../lib/dealer-company";
+import {
+  getSwitchBaseName,
+  isSwitchLine,
+  normalizeSwitchMat,
+  normalizeSwitchSeries,
+  normalizeSwitchTech,
+  SMART_SWITCH_EDGE_COLORS,
+  SMART_SWITCH_MATERIALS,
+  SMART_SWITCH_PANEL_COLORS,
+  SMART_SWITCH_SERIES,
+  SMART_SWITCH_TECHNOLOGIES,
+  switchSummary,
+} from "../lib/switch-config";
+import { quoteLines, setAllDiscounts } from "../lib/quote-bulk";
+import BulkSwitchModal from "./quote-bulk-switch";
 type R = Record<string, any>;
 
 export const resolveImageUrl = (v?: string | null) => {
@@ -916,82 +931,6 @@ const scopeSectionLabels: Record<string, string> = {
   handover: "Handover and training",
   support: "After-sales support",
 };
-
-const SMART_SWITCH_SERIES = [
-  { id: "Royal Edge", label: "Royal Edge", icon: "👑", match: /royal\s+edge(?!.*color)/i },
-  { id: "Royal Edge Color", label: "Royal Edge Color", icon: "🌟", match: /royal\s+edge\s+color/i },
-  { id: "Edge", label: "Edge", icon: "💎", match: /\bedge\b(?!.*color)/i },
-  { id: "Edge Color", label: "Edge Color", icon: "🎨", match: /\bedge\s+color\b/i },
-  { id: "Color Touch Panel", label: "Color Touch Panel", icon: "🌈", match: /color\s+touch/i },
-  { id: "Touch Panel", label: "Touch Panel", icon: "📱", match: /touch\s+panel/i },
-  { id: "Touch Plus", label: "Touch Plus", icon: "✨", match: /touch\s+plus/i },
-  { id: "Noviq Titan", label: "Noviq Titan", icon: "🛡️", match: /titan/i },
-  { id: "Noviq Luxeray", label: "Luxeray", icon: "🔆", match: /luxeray/i },
-];
-
-const SMART_SWITCH_EDGE_COLORS = [
-  { id: "Rose Gold Edge", label: "Rose Gold Edge", icon: "🌹", colorCode: "#b76e79" },
-  { id: "Gold Edge", label: "Gold Edge", icon: "🏆", colorCode: "#d4af37" },
-  { id: "Black Edge", label: "Black Edge", icon: "⚫", colorCode: "#1e293b" },
-  { id: "Silver Edge", label: "Silver Edge", icon: "⚪", colorCode: "#94a3b8" },
-  { id: "Rimless / Matching", label: "Rimless / Matching", icon: "◻️", colorCode: "#cbd5e1" },
-];
-
-const SMART_SWITCH_PANEL_COLORS = [
-  { id: "Pure Black", label: "Pure Black", icon: "⚫", colorCode: "#0f172a" },
-  { id: "Pure White", label: "Pure White", icon: "⚪", colorCode: "#ffffff" },
-  { id: "Space Grey", label: "Space Grey", icon: "🔘", colorCode: "#64748b" },
-  { id: "Custom Colour", label: "Custom Colour", icon: "🎨", colorCode: "#8b5cf6" },
-];
-
-function normalizeSwitchSeries(raw?: string): string {
-  if (!raw) return "";
-  for (const s of SMART_SWITCH_SERIES) {
-    if (s.id.toLowerCase() === raw.toLowerCase() || s.match.test(raw)) return s.id;
-  }
-  return raw;
-}
-
-function getSwitchBaseName(rawName: string): string {
-  let s = (rawName || "").trim();
-  s = s.replace(/^noviq\s+/i, "");
-  s = s.replace(/royal\s+edge\s+color\s+(touch\s+)?/i, "");
-  s = s.replace(/royal\s+edge\s+/i, "");
-  s = s.replace(/edge\s+color\s+(touch\s+)?/i, "");
-  s = s.replace(/\bedge\s+/i, "");
-  s = s.replace(/color\s+touch\s+(panel\s+)?/i, "");
-  s = s.replace(/touch\s+panel\s+/i, "");
-  s = s.replace(/touch\s+plus\s+/i, "");
-  s = s.trim();
-  return s ? `Noviq ${s}` : rawName;
-}
-
-const SMART_SWITCH_TECHNOLOGIES = [
-  { id: "Remote based", label: "Remote based", icon: "📡", match: /remote/i },
-  { id: "Wi-Fi", label: "Wi-Fi", icon: "📶", match: /wifi|wi-fi/i },
-  { id: "Zigbee", label: "Zigbee", icon: "⚡", match: /zig/i },
-];
-
-const SMART_SWITCH_MATERIALS = [
-  { id: "Acrylic", label: "Acrylic", icon: "🪟", match: /acrylic/i },
-  { id: "Glass", label: "Glass", icon: "💎", match: /glass/i },
-];
-
-function normalizeSwitchTech(raw?: string): string {
-  if (!raw) return "";
-  for (const t of SMART_SWITCH_TECHNOLOGIES) {
-    if (t.match.test(raw)) return t.id;
-  }
-  return raw;
-}
-
-function normalizeSwitchMat(raw?: string): string {
-  if (!raw) return "";
-  for (const m of SMART_SWITCH_MATERIALS) {
-    if (m.match.test(raw)) return m.id;
-  }
-  return raw;
-}
 
 interface SwitchSpecs {
   moduleSize: string;
@@ -3545,6 +3484,10 @@ function Builder({ snap, set, locked, openPicker, role, dealerTier = "sub_dealer
       floorIndex: number;
       roomIndex: number;
     } | null>(null),
+    [bulkSwitch, setBulkSwitch] = useState(false),
+    [bulkDiscount, setBulkDiscount] = useState(""),
+    // Last bulk change. Undo is offered only while nothing else has been edited since.
+    [bulkUndo, setBulkUndo] = useState<{ before: R; after: R; text: string } | null>(null),
     [dragOverFloor, setDragOverFloor] = useState<number | null>(null),
     [dragOverRoomTarget, setDragOverRoomTarget] = useState<{
       floorIndex: number;
@@ -3565,6 +3508,19 @@ function Builder({ snap, set, locked, openPicker, role, dealerTier = "sub_dealer
       fn(n);
       set(n);
     };
+
+  const applyBulk = (after: R, text: string) => {
+    setBulkUndo({ before: snap, after, text });
+    set(after);
+  };
+  const quoteItems: R[] = quoteLines(snap).map((l) => l.item);
+  const switchLineCount = quoteItems.filter(isSwitchLine).length;
+  const applyBulkDiscount = () => {
+    if (bulkDiscount.trim() === "" || !quoteItems.length) return;
+    const value = Math.min(100, Math.max(0, Number(bulkDiscount) || 0));
+    applyBulk(setAllDiscounts(snap, value), `${value}% discount applied to ${quoteItems.length} item${quoteItems.length === 1 ? "" : "s"}.`);
+    setBulkDiscount("");
+  };
 
   const allRoomsList = useMemo(() => {
     const list: { floorIndex: number; roomIndex: number; label: string }[] = [];
@@ -3736,6 +3692,72 @@ function Builder({ snap, set, locked, openPicker, role, dealerTier = "sub_dealer
           )}
         </div>
       </section>
+      {!locked && quoteItems.length > 0 && (
+        <section className="qbulkbar" aria-label="Change all items">
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              applyBulkDiscount();
+            }}
+          >
+            <label htmlFor="qbulk-discount">
+              <b>Discount on every item</b>
+              <span>Replaces the discount % on each item</span>
+            </label>
+            <div className="qbulk-input">
+              <input
+                id="qbulk-discount"
+                type="number"
+                min="0"
+                max="100"
+                step="any"
+                inputMode="decimal"
+                placeholder="0"
+                value={bulkDiscount}
+                onChange={(e) => setBulkDiscount(e.target.value)}
+              />
+              <span>%</span>
+            </div>
+            <button type="submit" disabled={bulkDiscount.trim() === ""}>Apply to all</button>
+          </form>
+          {switchLineCount > 0 && (
+            <div className="qbulk-switches">
+              <div>
+                <b>Switches</b>
+                <span>Change model, technology or material together</span>
+              </div>
+              <button type="button" onClick={() => setBulkSwitch(true)}>
+                Change all switches ({switchLineCount})
+              </button>
+            </div>
+          )}
+          {bulkUndo && bulkUndo.after === snap && (
+            <p role="status">
+              {bulkUndo.text}
+              <button
+                type="button"
+                onClick={() => {
+                  set(bulkUndo.before);
+                  setBulkUndo(null);
+                }}
+              >
+                Undo
+              </button>
+            </p>
+          )}
+        </section>
+      )}
+      {bulkSwitch && !locked && (
+        <BulkSwitchModal
+          snap={snap}
+          resolveImage={resolveImageUrl}
+          close={() => setBulkSwitch(false)}
+          apply={(after: R, count: number) => {
+            applyBulk(after, `${count} switch item${count === 1 ? "" : "s"} changed.`);
+            setBulkSwitch(false);
+          }}
+        />
+      )}
       {floors.map((f: R, fi: number) => {
         const isFloorDropTarget = dragOverFloor === fi && !!draggedRoom;
         return (
@@ -4604,11 +4626,6 @@ const QUOTE_ITEM_PROFILES: ItemCategoryProfile[] = [
   },
 ];
 
-const isSwitchLine = (x: R) =>
-  (/switch/i.test(String(x.category || "")) && !/accessor/i.test(String(x.category || ""))) ||
-  !!(x.edgeColor || x.panelColor) ||
-  (Array.isArray(x.availableVariants) && x.availableVariants.some((v: R) => v.series));
-
 const quoteItemProfile = (x: R, category = ""): ItemCategoryProfile | null => {
   const text = `${category || x.category || ""}`;
   if (text) return QUOTE_ITEM_PROFILES.find((p) => p.match.test(text)) || null;
@@ -4616,9 +4633,6 @@ const quoteItemProfile = (x: R, category = ""): ItemCategoryProfile | null => {
 };
 
 const specLabel = (f: ItemSpecField, v: any) => (v === undefined || v === null || v === "" ? "" : `${v}${f.suffix ? ` ${f.suffix}` : ""}`);
-
-const switchSummary = (it: R) =>
-  `${it.series || ""} · ${it.technology || ""} · ${it.material || ""}${it.edgeColor ? ` · ${it.edgeColor}` : ""}${it.panelColor ? ` · ${it.panelColor}` : ""}${it.module ? ` · ${it.module} Module` : ""}`;
 
 const parseAttrs = (a: any): R => {
   if (!a) return {};
