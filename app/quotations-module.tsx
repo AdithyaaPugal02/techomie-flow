@@ -2666,6 +2666,13 @@ function QuoteWorkspace({
             room.items.push(item);
             change(next);
           }}
+          updateItems={(fn: (items: R[]) => void) => {
+            const next = structuredClone(snap);
+            const items = next.floors?.[picker.floor]?.rooms?.[picker.room]?.items;
+            if (!Array.isArray(items)) return;
+            fn(items);
+            change(next);
+          }}
         />
       )}
       <div className="qmobilebar">
@@ -4932,7 +4939,99 @@ function QuoteItemEditor({ item: x, update, close, role, taxMode, onRemove }: {
   return typeof document === "undefined" ? null : createPortal(body, document.body);
 }
 
-function ItemPicker({ target, role, taxMode, close, add, floors, onSelectTarget, dealerTier = "sub_dealer", quoteGrossValue = 0 }: R) {
+// The target room's current items, shown beside the item picker so lines can be
+// checked and edited without closing it. On narrow screens it collapses to a bar.
+function RoomItemsPanel({ room, roomName, floorName, role, taxMode, updateItems }: {
+  room?: R;
+  roomName: string;
+  floorName: string;
+  role: string;
+  taxMode: string;
+  updateItems: (fn: (items: R[]) => void) => void;
+}) {
+  const items: R[] = room?.items || [];
+  const [open, setOpen] = useState(false);
+  const [editing, setEditing] = useState<number | null>(null);
+  const listRef = useRef<HTMLUListElement>(null);
+  const previousCount = useRef(items.length);
+
+  // Bring a newly added line into view.
+  useEffect(() => {
+    if (items.length > previousCount.current && listRef.current) {
+      listRef.current.scrollTop = listRef.current.scrollHeight;
+    }
+    previousCount.current = items.length;
+  }, [items.length]);
+
+  const set = (index: number, key: string, value: number) =>
+    updateItems((list) => { list[index][key] = value; });
+  const total = items.reduce((sum, x) => sum + line(x).taxable, 0);
+  const editingItem = editing === null ? undefined : items[editing];
+
+  return (
+    <aside className={`qroompanel ${open ? "open" : ""}`} aria-label={`Items in ${roomName}`}>
+      <div className="qroompanel-head">
+        <div>
+          <small>{floorName}</small>
+          <h3>{roomName}</h3>
+        </div>
+        <div className="qroompanel-sum">
+          <b>{money(total)}</b>
+          <span>{items.length} item{items.length === 1 ? "" : "s"}</span>
+        </div>
+        <button type="button" className="qroompanel-toggle" aria-expanded={open} onClick={() => setOpen((v) => !v)}>
+          {open ? "Hide items" : "Show items"}
+        </button>
+      </div>
+      {items.length === 0 ? (
+        <p className="qroompanel-empty">No items in this room yet. Items you add will appear here.</p>
+      ) : (
+        <ul ref={listRef} className="qroompanel-list">
+          {items.map((x, index) => (
+            <li key={index}>
+              <div className="qroompanel-item">
+                <img src={resolveImageUrl(x.image) || "/techomie-logo.jpg"} alt="" onError={onImageErrorFallback} />
+                <div>
+                  <b>{x.name || "Untitled item"}</b>
+                  {x.variantSummary && <small>{x.variantSummary}</small>}
+                </div>
+                <strong>{money(line(x).taxable)}</strong>
+              </div>
+              <div className="qroompanel-fields">
+                <label>
+                  <span>Qty</span>
+                  <input type="number" min="1" step="1" value={wholeQty(x.qty)} onChange={(e) => set(index, "qty", wholeQty(e.target.value))} />
+                </label>
+                <label>
+                  <span>Rate ₹</span>
+                  <input type="number" step="any" value={x.price ?? 0} onChange={(e) => set(index, "price", Number(e.target.value))} />
+                </label>
+                <label>
+                  <span>Disc %</span>
+                  <input type="number" min="0" max="100" step="any" value={x.discount || 0} onChange={(e) => set(index, "discount", Math.min(100, Math.max(0, Number(e.target.value) || 0)))} />
+                </label>
+                <button type="button" aria-label={`Edit ${x.name || "item"}`} onClick={() => setEditing(index)}>Edit</button>
+                <button type="button" className="danger" aria-label={`Remove ${x.name || "item"}`} title="Remove item" onClick={() => updateItems((list) => { list.splice(index, 1); })}>×</button>
+              </div>
+            </li>
+          ))}
+        </ul>
+      )}
+      {editing !== null && editingItem && (
+        <QuoteItemEditor
+          item={editingItem}
+          role={role}
+          taxMode={taxMode}
+          update={(fn) => updateItems((list) => fn(list[editing]))}
+          close={() => setEditing(null)}
+          onRemove={() => updateItems((list) => { list.splice(editing, 1); })}
+        />
+      )}
+    </aside>
+  );
+}
+
+function ItemPicker({ target, role, taxMode, close, add, updateItems, floors, onSelectTarget, dealerTier = "sub_dealer", quoteGrossValue = 0 }: R) {
   const [q, setQ] = useState(""),
     [items, setItems] = useState<R[]>([]),
     [loading, setLoading] = useState(false),
@@ -5308,6 +5407,16 @@ function ItemPicker({ target, role, taxMode, close, add, floors, onSelectTarget,
             <button onClick={close}>Done ×</button>
           </div>
         </header>
+
+        <RoomItemsPanel
+          key={`${target.floor}-${target.room}`}
+          room={floors?.[target.floor]?.rooms?.[target.room]}
+          roomName={floors?.[target.floor]?.rooms?.[target.room]?.name || target.roomName || "Room"}
+          floorName={floors?.[target.floor]?.name || target.floorName || ""}
+          role={role}
+          taxMode={taxMode}
+          updateItems={updateItems}
+        />
 
         {/* Quick Category Navigation Bar */}
         <div style={{ display: "flex", gap: "6px", overflowX: "auto", padding: "6px 0 10px 0", flexWrap: "wrap", alignItems: "center" }}>
