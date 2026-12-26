@@ -2537,3 +2537,63 @@
   .qbulk-switches { width: 100%; margin-left: 0; flex-direction: column; align-items: stretch; }
 }
 .qbs .qie-head p { white-space: normal; }
+
+/* Items already in the room, docked to the left of the item picker drawer. */
+.itemdrawer:has(> .qroompanel) { width: min(960px, calc(100vw - 380px)); }
+.itemdrawer:has(> .qroompanel) > :not(.pickeritems) { flex-shrink: 0; }
+.itemdrawer:has(> .qroompanel) .itemdrawerclose button { width: auto; white-space: nowrap; }
+.qroompanel {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  right: 100%;
+  width: min(460px, calc(100vw - 100%));
+  min-width: 380px;
+  display: flex;
+  flex-direction: column;
+  background: #f8fafc;
+  border-right: 1px solid #e2e8f0;
+  box-sizing: border-box;
+}
+.qroompanel-head { display: flex; align-items: center; gap: 12px; padding: 16px 18px; background: #ffffff; border-bottom: 1px solid #e2e8f0; }
+.qroompanel-head > div:first-child { flex: 1; min-width: 0; }
+.qroompanel-head small { font-size: 12px; color: #475467; }
+.qroompanel-head h3 { margin: 2px 0 0; font-size: 17px; line-height: 1.25; color: #0f172a; overflow-wrap: anywhere; }
+.qroompanel-sum { display: flex; flex-direction: column; align-items: flex-end; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.qroompanel-sum b { font-size: 15px; color: #0f172a; }
+.qroompanel-sum span { font-size: 12px; color: #475467; }
+.qroompanel-toggle { display: none; }
+.qroompanel-empty { margin: 0; padding: 24px 18px; font-size: 13px; color: #475467; }
+.qroompanel-list { list-style: none; margin: 0; padding: 12px; overflow-y: auto; flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 10px; }
+.qroompanel-list li { flex-shrink: 0; padding: 12px; background: #ffffff; border: 1px solid #e2e8f0; border-radius: 10px; }
+.qroompanel-item { display: flex; align-items: flex-start; gap: 10px; }
+.qroompanel-item img { width: 40px; height: 40px; object-fit: contain; border: 1px solid #e2e8f0; border-radius: 6px; flex-shrink: 0; }
+.qroompanel-item > div { flex: 1; min-width: 0; }
+.qroompanel-item b { display: block; font-size: 13px; line-height: 1.35; color: #0f172a; overflow-wrap: anywhere; }
+.qroompanel-item small { display: block; margin-top: 2px; font-size: 12px; line-height: 1.35; color: #475467; }
+.qroompanel-item strong { font-size: 13px; color: #0f172a; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.qroompanel-fields { display: grid; grid-template-columns: 60px minmax(0, 1fr) 64px auto 34px; align-items: end; gap: 8px; margin-top: 10px; }
+.qroompanel-fields label { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.qroompanel-fields label span { font-size: 11px; font-weight: 600; color: #475467; }
+.qroompanel-fields input { width: 100%; height: 34px; box-sizing: border-box; padding: 0 8px; border: 1px solid #cbd5e1; border-radius: 7px; font: inherit; font-size: 13px; background: #ffffff; }
+.qroompanel-fields button,
+.qroompanel-toggle { height: 40px; padding: 0 12px; border: 1px solid #cbd5e1; border-radius: 7px; background: #ffffff; color: #0369a1; font-size: 13px; font-weight: 600; cursor: pointer; }
+.qroompanel-fields button.danger { padding: 0; color: #b42318; font-size: 18px; }
+.qroompanel :is(button, input):focus-visible { outline: 2px solid #0284c7; outline-offset: 1px; }
+@media (max-width: 1100px) {
+  /* One scroll for the whole drawer, so the filters never push the results off screen. */
+  .itemdrawer:has(> .qroompanel) { width: min(960px, 100vw); overflow-y: auto; }
+  .itemdrawer:has(> .qroompanel) > header { position: sticky; top: 0; z-index: 2; }
+  .itemdrawer:has(> .qroompanel) > .pickeritems { flex-shrink: 0; overflow: visible; padding-bottom: 96px; }
+  .qroompanel { position: static; width: auto; min-width: 0; flex-shrink: 0; border-right: 0; border-bottom: 1px solid #e2e8f0; }
+  .qroompanel-head { padding: 10px 14px; border-bottom: 0; }
+  .qroompanel-toggle { display: block; white-space: nowrap; }
+  .qroompanel:not(.open) :is(.qroompanel-list, .qroompanel-empty) { display: none; }
+  .qroompanel-list { flex: none; max-height: 45vh; }
+}
+@media (max-width: 600px) {
+  .itemdrawer:has(> .qroompanel) > header { padding: 12px 14px; gap: 10px; }
+  .itemdrawer:has(> .qroompanel) > header > div:first-child { flex: 1; min-width: 0; }
+  .itemdrawer:has(> .qroompanel) > header div:has(> select) { max-width: 100%; box-sizing: border-box; }
+  .itemdrawer:has(> .qroompanel) > header select { min-width: 0; text-overflow: ellipsis; }
+}
