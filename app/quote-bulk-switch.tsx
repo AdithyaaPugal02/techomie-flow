@@ -12,6 +12,7 @@ import {
   applySwitchPlan,
   planSwitchChange,
   toSwitchRecords,
+  type SwitchFind,
   type SwitchPlanLine,
   type SwitchRecord,
   type SwitchTarget,
@@ -24,7 +25,7 @@ const money = (n: number) =>
   new Intl.NumberFormat("en-IN", { style: "currency", currency: "INR", maximumFractionDigits: 0 }).format(n || 0);
 
 const qtyOf = (item: R) => Math.max(1, Math.round(Number(item.qty) || 1));
-const spec = (x: R) => [x.series, x.technology, x.material].filter(Boolean).join(" · ");
+const spec = (x: { series: string; technology: string; material: string }) => [x.series, x.technology, x.material].filter(Boolean).join(" · ");
 
 /** Quotation "Change all switches" window: pick the new options, check every line, then apply. */
 export default function BulkSwitchModal({ snap, resolveImage, close, apply }: {
@@ -36,6 +37,7 @@ export default function BulkSwitchModal({ snap, resolveImage, close, apply }: {
   const [records, setRecords] = useState<SwitchRecord[] | null>(null);
   const [error, setError] = useState("");
   const [attempt, setAttempt] = useState(0);
+  const [find, setFind] = useState<SwitchFind>({});
   const [target, setTarget] = useState<SwitchTarget>({});
   const [skipped, setSkipped] = useState<Set<string>>(new Set());
 
@@ -60,7 +62,9 @@ export default function BulkSwitchModal({ snap, resolveImage, close, apply }: {
     return () => window.removeEventListener("keydown", onKey);
   }, [close]);
 
-  const plan = useMemo(() => planSwitchChange(snap, records || [], target), [snap, records, target]);
+  const plan = useMemo(() => planSwitchChange(snap, records || [], target, find), [snap, records, target, find]);
+  const everySwitch = useMemo(() => planSwitchChange(snap, records || [], {}), [snap, records]);
+  const finding = Object.values(find).some(Boolean);
   const picked = Object.values(target).some(Boolean);
   const changes = plan.filter((p) => p.status === "change");
   const chosen = changes.filter((p) => !skipped.has(p.path));
@@ -85,10 +89,27 @@ export default function BulkSwitchModal({ snap, resolveImage, close, apply }: {
     return [...order.filter((id) => values.has(id)), ...[...values].filter((v) => !order.includes(v) && inModels.has(v)).sort()];
   };
 
+  // "Find" lists only what this quotation actually has.
+  const inQuote = (key: keyof SwitchFind) => {
+    const counts = new Map<string, number>();
+    for (const { own } of everySwitch) if (own[key]) counts.set(own[key], (counts.get(own[key]) || 0) + 1);
+    return [...counts].sort((x, y) => x[0].localeCompare(y[0])).map(([id, n]) => ({ id, label: `${id} (${n})` }));
+  };
+
+  const findSelect = (key: keyof SwitchFind, label: string) => (
+    <label>
+      <span>{label}</span>
+      <select aria-label={`Find ${label.toLowerCase()}`} value={find[key] || ""} disabled={!records} onChange={(e) => setFind({ ...find, [key]: e.target.value })}>
+        <option value="">Any</option>
+        {inQuote(key).map((o) => <option key={o.id} value={o.id}>{o.label}</option>)}
+      </select>
+    </label>
+  );
+
   const select = (key: keyof SwitchTarget, label: string, options: string[]) => (
     <label>
       <span>{label}</span>
-      <select value={target[key] || ""} disabled={!records} onChange={(e) => setTarget({ ...target, [key]: e.target.value })}>
+      <select aria-label={`Replace ${label.toLowerCase()} with`} value={target[key] || ""} disabled={!records} onChange={(e) => setTarget({ ...target, [key]: e.target.value })}>
         <option value="">Keep as it is</option>
         {options.map((o) => <option key={o} value={o}>{o}</option>)}
       </select>
@@ -122,7 +143,7 @@ export default function BulkSwitchModal({ snap, resolveImage, close, apply }: {
             <b>{p.item.name}</b>
             <small>{[p.place, `Qty ${qty}`, `${p.layout.modules.join("/") || "?"} module: ${p.layout.label}`].join(" · ")}</small>
             <span>
-              {spec(p.item)}
+              {spec(p.own)}
               {changing && (
                 <strong> → {[p.record ? spec(p.record) : "", colours].filter(Boolean).join(" · ")}</strong>
               )}
@@ -132,7 +153,7 @@ export default function BulkSwitchModal({ snap, resolveImage, close, apply }: {
             )}
             {p.status === "unavailable" && (
               <em>
-                No {[target.series || p.item.series, target.technology, target.material].filter(Boolean).join(" · ")} panel with these switches and this size. Stays as it is.
+                No {[target.series || p.own.series, target.technology, target.material].filter(Boolean).join(" · ")} panel with these switches and this size. Stays as it is.
               </em>
             )}
             {p.status === "same" && picked && <em>Already matches</em>}
@@ -154,17 +175,26 @@ export default function BulkSwitchModal({ snap, resolveImage, close, apply }: {
 
   const body = (
     <div className="qie-back" role="presentation" onMouseDown={(e) => e.target === e.currentTarget && close()}>
-      <div className="qie qbs" role="dialog" aria-modal="true" aria-label="Change all switches">
+      <div className="qie qbs" role="dialog" aria-modal="true" aria-label="Find and replace switches">
         <header className="qie-head">
           <div>
-            <h2>Change all switches</h2>
+            <h2>Find and replace switches</h2>
             <p>Module size, number of switches, fans and sockets stay the same.</p>
           </div>
           <button type="button" className="qie-x" onClick={close} aria-label="Close">×</button>
         </header>
         <div className="qie-body">
           <section className="qie-section">
-            <div className="qie-grid">
+            <h4>Find switches with</h4>
+            <div className="qie-grid qbs-grid">
+              {findSelect("series", "Model")}
+              {findSelect("technology", "Technology")}
+              {findSelect("material", "Material")}
+              {findSelect("edgeColor", "Edge colour")}
+              {findSelect("panelColor", "Panel colour")}
+            </div>
+            <h4>Replace with</h4>
+            <div className="qie-grid qbs-grid">
               {select("series", "Model", offered("series", SMART_SWITCH_SERIES))}
               {select("technology", "Technology", offered("technology", SMART_SWITCH_TECHNOLOGIES))}
               {select("material", "Material", offered("material", SMART_SWITCH_MATERIALS))}
@@ -183,9 +213,12 @@ export default function BulkSwitchModal({ snap, resolveImage, close, apply }: {
             ) : (
               <>
                 <p className="qie-hint" aria-live="polite">
-                  {!picked
-                    ? "Choose what to change. You can untick any switch before applying."
-                    : `${changes.length} of ${plan.length} switch items can change${unavailable.length ? `, ${unavailable.length} not available` : ""}. New rates come from the price list; discounts are kept.`}
+                  {finding && `${plan.length} of ${everySwitch.length} switch items found; the others stay as they are. `}
+                  {!plan.length
+                    ? ""
+                    : !picked
+                    ? "Choose what to replace. You can untick any switch before applying."
+                    : `${changes.length} of ${plan.length} can change${unavailable.length ? `, ${unavailable.length} not available` : ""}. New rates come from the price list; discounts are kept.`}
                 </p>
                 <ul className="qbs-list">{plan.map(row)}</ul>
               </>

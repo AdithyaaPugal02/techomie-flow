@@ -3731,10 +3731,10 @@ function Builder({ snap, set, locked, openPicker, role, dealerTier = "sub_dealer
             <div className="qbulk-switches">
               <div>
                 <b>Switches</b>
-                <span>Change model, technology or material together</span>
+                <span>Change all, or find and replace some</span>
               </div>
               <button type="button" onClick={() => setBulkSwitch(true)}>
-                Change all switches ({switchLineCount})
+                Change switches ({switchLineCount})
               </button>
             </div>
           )}

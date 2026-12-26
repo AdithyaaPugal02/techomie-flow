@@ -71,6 +71,18 @@ const cAfter = items(applySwitchPlan(colour, records, cPlan, { edgeColor: "Black
 assert(cAfter.edgeColor === "Black Edge" && cAfter.variantId === fan.variantId && cAfter.price === fan.price, "colour change keeps panel and rate");
 assert(planSwitchChange(colour, records, { series: "Touch Panel" })[0].edgeColor === "Rimless / Matching", "no edge colour on Touch Panel");
 
+// Find and replace: only the Zigbee switches become Wi-Fi
+const zigbee = find("Royal Edge", /Touch 6 Switch 1 Fan 1 Socket \(6A\)$/, "8", "Zigbee", "Glass");
+const mixed = quote(lineOf(zigbee, { technology: "ZigBee" }), lineOf(find("Edge", /Touch 8 Switch$/, "8", "Remote based")), lineOf(fan), lock);
+const toWifi = { technology: "Wi-Fi" };
+const found = planSwitchChange(mixed, records, toWifi, { technology: "Zigbee" });
+assert(found.length === 1 && found[0].path === "0.0.0" && found[0].status === "change", "only the Zigbee switch is found");
+const replaced = items(applySwitchPlan(mixed, records, found, toWifi));
+assert(replaced[0].technology === "Wi-Fi" && replaced[0].series === "Royal Edge" && replaced[0].material === "Glass", "only its technology changes");
+assert(JSON.stringify(replaced.slice(1)) === JSON.stringify(items(mixed).slice(1)), "Remote and Wi-Fi switches and the lock are untouched");
+assert(planSwitchChange(mixed, records, toWifi, { technology: "Zigbee", material: "Acrylic" }).length === 0, "all find choices must match");
+assert(planSwitchChange(mixed, records, toWifi, {}).length === 3, "blank find means every switch");
+
 // Sweep: every panel, into every model, keeps its layout, and changing back returns to it.
 let changed = 0;
 for (const from of records.filter((r, i) => i % 3 === 0)) {

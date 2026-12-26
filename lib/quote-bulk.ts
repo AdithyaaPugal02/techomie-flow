@@ -101,10 +101,15 @@ export interface SwitchTarget {
   panelColor?: string;
 }
 
+/** Which switches to change; blank fields match every switch. */
+export type SwitchFind = SwitchTarget;
+
 export interface SwitchPlanLine {
   path: string;
   place: string;
   item: R;
+  /** What the switch is now, spelled as in the option lists. */
+  own: Required<SwitchTarget>;
   layout: SwitchLayout;
   status: "change" | "same" | "unavailable";
   /** The new panel; absent when only colours change or nothing matches. */
@@ -118,15 +123,16 @@ export interface SwitchPlanLine {
  * Works out the new panel for every switch line. A replacement always has the
  * same module size, switches, 16A switches, fans, curtains and sockets; when
  * the price list has none, the line is reported as unavailable and not touched.
+ * With `find`, switches that do not match it are left out of the plan.
  */
-export function planSwitchChange(snap: R, records: SwitchRecord[], target: SwitchTarget): SwitchPlanLine[] {
+export function planSwitchChange(snap: R, records: SwitchRecord[], target: SwitchTarget, find: SwitchFind = {}): SwitchPlanLine[] {
   const byId = new Map(records.map((r) => [String(r.variantId), r]));
   const bySku = new Map(records.map((r) => [r.sku, r]));
   const wantsPanel = !!(target.series || target.technology || target.material);
 
   return quoteLines(snap)
     .filter(({ item }) => isSwitchLine(item))
-    .map(({ path, place, item }) => {
+    .map(({ path, place, item }): SwitchPlanLine => {
       const current = byId.get(String(item.variantId)) || (item.sku ? bySku.get(item.sku) : undefined);
       // A line changed in bulk before remembers its first panel, so changing
       // back finds it again even if the model in between was less specific.
@@ -138,8 +144,10 @@ export function planSwitchChange(snap: R, records: SwitchRecord[], target: Switc
         series: current?.series || normalizeSwitchSeries(item.series || item.name),
         technology: current?.technology || normalizeSwitchTech(item.technology),
         material: current?.material || normalizeSwitchMat(item.material),
+        edgeColor: String(item.edgeColor || ""),
+        panelColor: String(item.panelColor || ""),
       };
-      const line: SwitchPlanLine = { path, place, item, layout, status: "same", notes: [] };
+      const line: SwitchPlanLine = { path, place, item, own, layout, status: "same", notes: [] };
 
       if (wantsPanel) {
         const series = target.series || own.series;
@@ -178,7 +186,8 @@ export function planSwitchChange(snap: R, records: SwitchRecord[], target: Switc
       if ((line.edgeColor && line.edgeColor !== item.edgeColor) || (target.panelColor && target.panelColor !== item.panelColor))
         line.status = "change";
       return line;
-    });
+    })
+    .filter(({ own }) => (Object.keys(find) as (keyof SwitchFind)[]).every((k) => !find[k] || own[k] === find[k]));
 }
 
 /** Copy of the quotation with the planned changes made on the given lines. */
