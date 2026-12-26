@@ -2516,6 +2516,10 @@
 .qbulkbar button:disabled { border-color: #d0d5dd; color: #98a2b3; cursor: default; }
 .qbulkbar > p { flex-basis: 100%; display: flex; align-items: center; gap: 12px; margin: 0; font-size: 13px; color: #067647; }
 .qbulkbar > p button { height: 30px; padding: 0 12px; }
+/* Find and Replace rows line up column by column. */
+.qbs .qbs-grid { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+.qbs .qbs-grid + h4 { margin-top: 16px; }
+.qbs .qbs-grid select { padding-right: 24px; text-overflow: ellipsis; }
 .qbs-list { list-style: none; margin: 0; padding: 0; }
 .qbs-list li { display: flex; align-items: flex-start; gap: 12px; padding: 10px 0; border-top: 1px solid #f2f4f7; }
 .qbs-list label { display: flex; align-items: flex-start; gap: 10px; flex: 1; min-width: 0; }
@@ -2596,4 +2600,7 @@
   .itemdrawer:has(> .qroompanel) > header > div:first-child { flex: 1; min-width: 0; }
   .itemdrawer:has(> .qroompanel) > header div:has(> select) { max-width: 100%; box-sizing: border-box; }
   .itemdrawer:has(> .qroompanel) > header select { min-width: 0; text-overflow: ellipsis; }
+}
+@media (max-width: 640px) {
+  .qbs .qbs-grid { grid-template-columns: 1fr 1fr; }
 }
