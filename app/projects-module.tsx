@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useState, useMemo } from "react";
 import ProjectSwitchIcons from "./project-switch-icons";
-import { IconChoice, quoteHasSwitchPanels } from "./convert-project-dialog";
+import { IconChoice } from "./convert-project-dialog";
 
 type R = Record<string, any>;
 
@@ -228,7 +228,7 @@ export default function ProjectsModule({
         return { ok: false, error: d.error || "Creation failed" };
       }
       setShow(false);
-      setMsg(`${d.project?.id || "Project"} created successfully`);
+      setMsg(d.existed ? `This quotation already has project ${d.project?.id}` : `${d.project?.id || "Project"} created successfully`);
       load();
       if (d.project?.id) open(d.project.id, false, form.customIcons && !form.direct ? "Switch Icons" : "Overview");
       return { ok: true };
@@ -629,7 +629,7 @@ function ProjectCreate({
 
   const quoteHasPanels = useMemo(() => {
     const quote = customerQuotes.find((x: R) => String(x.id) === String(v.quotationId));
-    return quoteHasSwitchPanels(quote?.snapshot);
+    return !!quote?.has_switch_panels;
   }, [customerQuotes, v.quotationId]);
 
   const handleSave = async () => {

@@ -845,6 +845,8 @@ export async function PATCH(req: Request) {
     }
 
     if (action === "converted") {
+      // Creating the project already marks the quotation as converted.
+      if (q.status === "Converted to Project") return Response.json({ ok: true, status: "Converted to Project" });
       if (!["admin", "crm", "sales"].includes(u.role) || q.status !== "Accepted")
         return Response.json({ error: "Only an accepted quotation can be converted" }, { status: 409 });
       await env.DB.prepare("UPDATE quotations SET status='Converted to Project',updated_at=? WHERE id=?").bind(now(), id).run();

@@ -14,3 +14,18 @@ export function isMissingPaymentsCustomerId(e: unknown): boolean {
 export function warnMissingPaymentsCustomerId(where: string) {
   console.warn(`[${where}] payments.customer_id is missing; run supabase/migrations/${CUSTOMER_PAYMENTS_MIGRATION} on this database. Using project/quotation links instead.`);
 }
+
+/**
+ * project_tasks.assigned_by comes from supabase/migrations/20261209000000_project_tasks_assigned_by.sql.
+ * Without it, converting a quotation stopped part-way and no project could be opened.
+ */
+export const TASK_ASSIGNED_BY_MIGRATION = "20261209000000_project_tasks_assigned_by.sql";
+
+export function isMissingTaskAssignedBy(e: unknown): boolean {
+  const msg = e instanceof Error ? e.message : String(e ?? "");
+  return /column\s+"?(?:\w+\.)?assigned_by"?\s+(?:of relation "project_tasks"\s+)?does not exist/i.test(msg) || /no such column:\s*(?:\w+\.)?assigned_by/i.test(msg) || /has no column named assigned_by/i.test(msg);
+}
+
+export function warnMissingTaskAssignedBy(where: string) {
+  console.warn(`[${where}] project_tasks.assigned_by is missing; run supabase/migrations/${TASK_ASSIGNED_BY_MIGRATION} on this database. "Assigned by" is not saved until then.`);
+}
