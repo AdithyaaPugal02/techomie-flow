@@ -1321,19 +1321,28 @@ export default function QuotationsModule({
       </div>
     </div>
   ) : (
-    <QuoteWorkspace
-      id={selected}
-      role={role}
-      currentUser={currentUser}
-      filters={filters}
-      initialCustomerId={initialFilter?.customerId ? String(initialFilter.customerId) : undefined}
-      close={() => {
-        setView("list");
-        setSelected(null);
-      }}
-      notify={setMsg}
-      onCreated={setSelected}
-    />
+    <div className="quotationroute">
+      {/* Without this, errors such as a failed "Convert to project" were never shown. */}
+      {msg && (
+        <div className="qnotice" role="status">
+          {msg}
+        </div>
+      )}
+      <QuoteWorkspace
+        id={selected}
+        role={role}
+        currentUser={currentUser}
+        filters={filters}
+        initialCustomerId={initialFilter?.customerId ? String(initialFilter.customerId) : undefined}
+        close={() => {
+          setMsg("");
+          setView("list");
+          setSelected(null);
+        }}
+        notify={setMsg}
+        onCreated={setSelected}
+      />
+    </div>
   );
 }
 export function QuotationWorkspaceRoute({
@@ -1731,13 +1740,14 @@ function QuoteWorkspace({
         customIcons,
       }),
     });
-    const d = await r.json();
-    if (!r.ok) {
-      setShowConvert(false);
-      return notify(d.error);
+    const d = await r.json().catch(() => ({}));
+    if (!r.ok || !d.project?.id) {
+      const error = d.error || `The project could not be created (${r.status})`;
+      notify(error);
+      // Also shown in the dialog, which stays open so the user can try again.
+      throw new Error(error);
     }
-    await action("converted", { projectId: d.project.id });
-    notify(`Project ${d.project.id} created. Opening it…`);
+    notify(`Project ${d.project.id} ${d.existed ? "found" : "created"}. Opening it…`);
     window.location.href = `/?module=Projects&id=${encodeURIComponent(d.project.id)}${customIcons ? "&tab=icons" : ""}`;
   };
   const relink = async (nextCustomerId: string, nextSiteId: string) => {
@@ -2183,7 +2193,7 @@ function QuoteWorkspace({
           {["admin", "crm", "sales"].includes(role) && quote.status === "Accepted" && (
             <button
               className="primary"
-              onClick={() => (quoteHasSwitchPanels(snap) ? setShowConvert(true) : convertToProject(false))}
+              onClick={() => (quoteHasSwitchPanels(snap) ? setShowConvert(true) : convertToProject(false).catch(() => {}))}
               title="Site confirmed: create the execution project with tasks, team, materials and expense tracking"
             >
               🏗 Convert to project
@@ -2195,8 +2205,13 @@ function QuoteWorkspace({
               onClick={async () => {
                 const r = await fetch(`/api/projects?quotationId=${encodeURIComponent(quote.id)}`);
                 const d = await r.json().catch(() => ({}));
+                if (!r.ok) return notify(d.error || "Unable to open the project");
                 const id = d.projects?.[0]?.id;
-                if (!id) return notify(d.error || "Linked project not found");
+                if (!id) {
+                  if (role === "technician") return notify("This quotation has no project");
+                  if (confirm("This quotation has no project. Create it now?")) await convertToProject(false).catch(() => {});
+                  return;
+                }
                 window.location.href = `/?module=Projects&id=${encodeURIComponent(id)}`;
               }}
             >
