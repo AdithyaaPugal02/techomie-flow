@@ -28,6 +28,7 @@ import {
 } from "../lib/switch-config";
 import { quoteLines, setAllDiscounts } from "../lib/quote-bulk";
 import BulkSwitchModal from "./quote-bulk-switch";
+import ConvertProjectDialog, { quoteHasSwitchPanels } from "./convert-project-dialog";
 type R = Record<string, any>;
 
 export const resolveImageUrl = (v?: string | null) => {
@@ -1481,6 +1482,7 @@ function QuoteWorkspace({
     [pdfGenerating, setPdfGenerating] = useState(false),
     [showCompanyModal, setShowCompanyModal] = useState(false),
     [showDealerShare, setShowDealerShare] = useState(false),
+    [showConvert, setShowConvert] = useState(false),
     [localCustomers, setLocalCustomers] = useState<R[]>([]),
     [localSites, setLocalSites] = useState<R[]>([]),
     [localFilters, setLocalFilters] = useState<R>({});
@@ -1713,6 +1715,30 @@ function QuoteWorkspace({
     if (!r.ok) return notify(d.error);
     notify(`Quotation ${d.status || action} updated`);
     await load();
+  };
+  const convertToProject = async (customIcons: boolean) => {
+    if (!quote?.id) return;
+    const r = await fetch("/api/projects", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        quotationId: quote.id,
+        customerId: quote.customer_id,
+        siteId: quote.site_id,
+        title: snap.details?.title || quote.title,
+        category: quote.category || "Smart Home Automation",
+        managerId: quote.sales_id || quote.created_by,
+        customIcons,
+      }),
+    });
+    const d = await r.json();
+    if (!r.ok) {
+      setShowConvert(false);
+      return notify(d.error);
+    }
+    await action("converted", { projectId: d.project.id });
+    notify(`Project ${d.project.id} created. Opening it…`);
+    window.location.href = `/?module=Projects&id=${encodeURIComponent(d.project.id)}${customIcons ? "&tab=icons" : ""}`;
   };
   const relink = async (nextCustomerId: string, nextSiteId: string) => {
     if (!quote?.id || !nextCustomerId || !nextSiteId) return;
@@ -1963,6 +1989,7 @@ function QuoteWorkspace({
     };
   return (
     <div className="qworkspace">
+      {showConvert && <ConvertProjectDialog onConvert={convertToProject} onClose={() => setShowConvert(false)} />}
       {showDealerShare && quote?.id && (
         <DealerShareModal quote={quote} onClose={() => setShowDealerShare(false)} />
       )}
@@ -2156,25 +2183,7 @@ function QuoteWorkspace({
           {["admin", "crm", "sales"].includes(role) && quote.status === "Accepted" && (
             <button
               className="primary"
-              onClick={async () => {
-                const r = await fetch("/api/projects", {
-                  method: "POST",
-                  headers: { "content-type": "application/json" },
-                  body: JSON.stringify({
-                    quotationId: quote.id,
-                    customerId: quote.customer_id,
-                    siteId: quote.site_id,
-                    title: snap.details?.title || quote.title,
-                    category: quote.category || "Smart Home Automation",
-                    managerId: quote.sales_id || quote.created_by,
-                  }),
-                });
-                const d = await r.json();
-                if (!r.ok) return notify(d.error);
-                await action("converted", { projectId: d.project.id });
-                notify(`Project ${d.project.id} created. Opening it…`);
-                window.location.href = `/?module=Projects&id=${encodeURIComponent(d.project.id)}`;
-              }}
+              onClick={() => (quoteHasSwitchPanels(snap) ? setShowConvert(true) : convertToProject(false))}
               title="Site confirmed: create the execution project with tasks, team, materials and expense tracking"
             >
               🏗 Convert to project

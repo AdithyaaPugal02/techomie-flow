@@ -4,6 +4,7 @@
 import { useMemo, useState } from "react";
 import { SWITCH_ICON_CATEGORIES, SWITCH_ICONS, switchIconCategory, switchIconSrc } from "./switch-icon-catalog";
 import { layoutBoard, type MarkedBoard, type Slot } from "./switch-panel-layout";
+import type { PanelTemplate } from "../lib/switch-panel-templates";
 
 /* ------------------------------------------------------------------ */
 /* Panel drawing                                                      */
@@ -82,6 +83,58 @@ export function Panel({
           ))}
         </div>
       )}
+    </div>
+  );
+}
+
+/** A panel drawn exactly as in the switch list: every box sits where the key is on the real panel. */
+export function TemplatePanel({
+  template: t,
+  icons,
+  selected,
+  onPick,
+}: {
+  template: PanelTemplate;
+  icons: Record<string, number>;
+  selected?: string | null;
+  onPick?: (slotId: string) => void;
+}) {
+  return (
+    <div className="sim-tplate" style={{ aspectRatio: `${t.w} / ${t.h}`, "--ratio": t.w / t.h } as React.CSSProperties}>
+      {t.sockets.map((s, i) => (
+        <span
+          key={`s${i}`}
+          className={`sim-tsocket${s.heavy ? " heavy" : ""}`}
+          style={{ left: `${s.x}%`, top: `${s.y}%`, width: `${(t.h * (s.heavy ? 26 : 22)) / t.w}%` }}
+          title={`${s.heavy ? "16A" : "6A"} socket (no icon)`}
+        >
+          <i />
+          <i />
+          <i />
+        </span>
+      ))}
+      {t.dots.flatMap((d, i) =>
+        [0, 1, 2, 3].map((n) => (
+          <i key={`d${i}-${n}`} className="sim-tdot" style={{ left: `${d.x}%`, top: `${d.top + ((d.bottom - d.top) * n) / 3}%` }} aria-hidden />
+        ))
+      )}
+      {t.slots.map((s) => {
+        const icon = icons[s.id];
+        return (
+          <button
+            key={s.id}
+            type="button"
+            className={`sim-key sim-tkey kind-${s.kind}${selected === s.id ? " selected" : ""}${icon ? " marked" : ""}`}
+            style={{ left: `${s.x}%`, top: `${s.y}%`, width: `${t.box}%` }}
+            onClick={() => onPick?.(s.id)}
+            disabled={!onPick}
+            aria-label={icon ? `${s.label}: icon ${icon}` : `${s.label}: no icon`}
+            title={icon ? `${s.label}: icon #${icon}` : `${s.label}: tap to choose an icon`}
+          >
+            {icon ? <img src={switchIconSrc(icon)} alt="" draggable={false} /> : <span className="sim-key-label">{s.short}</span>}
+          </button>
+        );
+      })}
     </div>
   );
 }

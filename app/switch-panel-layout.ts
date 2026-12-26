@@ -1,5 +1,6 @@
 // Pure helpers for Noviq switch panel layouts. Shared by the staff marking tool,
 // the customer link page and the public API route, so no React here.
+import type { PanelTemplate } from "../lib/switch-panel-templates";
 
 /* ------------------------------------------------------------------ */
 /* Data model (saved in site_visits.survey.iconMarking)               */
@@ -24,6 +25,7 @@ export type MarkedBoard = {
   notes?: string;
   variant?: PanelVariant; // printed on the supplier sheet
   clientUpdatedAt?: string; // last time the customer changed icons through the shared link
+  template?: PanelTemplate; // project panels: exact key positions from the switch list, used instead of the counts
 };
 
 export type PanelVariant = {

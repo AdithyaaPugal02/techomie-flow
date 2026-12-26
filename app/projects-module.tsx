@@ -1,5 +1,7 @@
 "use client";
 import { useEffect, useState, useMemo } from "react";
+import ProjectSwitchIcons from "./project-switch-icons";
+import { IconChoice, quoteHasSwitchPanels } from "./convert-project-dialog";
 
 type R = Record<string, any>;
 
@@ -51,6 +53,7 @@ const categories = [
 const tabs = [
   { id: "Overview", label: "Overview", icon: "📊" },
   { id: "Scope and Room-wise Items", label: "Scope & BOQ", icon: "📦" },
+  { id: "Switch Icons", label: "Switch Icons", icon: "🎛" },
   { id: "Tasks and Checklist", label: "Tasks & Checklist", icon: "✓" },
   { id: "Materials and Procurement", label: "Materials", icon: "🚚" },
   { id: "Team and Schedule", label: "Team & Schedule", icon: "👥" },
@@ -191,17 +194,18 @@ export default function ProjectsModule({
   // (used by "Convert to project" on a quotation).
   useEffect(() => {
     const linked = initialFilter.id || new URLSearchParams(window.location.search).get("id");
-    if (linked && String(linked).startsWith("PRJ-")) open(String(linked));
+    const icons = new URLSearchParams(window.location.search).get("tab") === "icons";
+    if (linked && String(linked).startsWith("PRJ-")) open(String(linked), false, icons ? "Switch Icons" : "Overview");
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const open = async (id: string, keepTab = false) => {
+  const open = async (id: string, keepTab = false, firstTab = "Overview") => {
     const r = await fetch(`/api/projects?id=${id}`);
     const d = await r.json();
     if (r.ok) {
       setDetail(d);
       // Stay on the current tab after an update (e.g. a task status change).
-      if (!keepTab) setTab("Overview");
+      if (!keepTab) setTab(firstTab);
     } else {
       setMsg(d.error || "Failed to open project");
     }
@@ -226,7 +230,7 @@ export default function ProjectsModule({
       setShow(false);
       setMsg(`${d.project?.id || "Project"} created successfully`);
       load();
-      if (d.project?.id) open(d.project.id);
+      if (d.project?.id) open(d.project.id, false, form.customIcons && !form.direct ? "Switch Icons" : "Overview");
       return { ok: true };
     } catch (e: any) {
       return { ok: false, error: e?.message || "Failed to create project" };
@@ -623,6 +627,11 @@ function ProjectCreate({
     );
   }, [options.quotes, v.customerId]);
 
+  const quoteHasPanels = useMemo(() => {
+    const quote = customerQuotes.find((x: R) => String(x.id) === String(v.quotationId));
+    return quoteHasSwitchPanels(quote?.snapshot);
+  }, [customerQuotes, v.quotationId]);
+
   const handleSave = async () => {
     setErr("");
     if (!v.customerId) {
@@ -910,6 +919,12 @@ function ProjectCreate({
                 />
               </label>
             </>
+          )}
+
+          {!v.direct && quoteHasPanels && (
+            <div style={{ gridColumn: "1 / -1" }}>
+              <IconChoice custom={!!v.customIcons} onChange={(customIcons) => set({ ...v, customIcons })} />
+            </div>
           )}
 
           <label>
@@ -1912,6 +1927,8 @@ function ProjectTab({
       </div>
     );
   }
+
+  if (tab === "Switch Icons") return <ProjectSwitchIcons key={p.id} projectId={p.id} />;
 
   // 2. TASKS & CHECKLIST
   if (tab === "Tasks and Checklist") {

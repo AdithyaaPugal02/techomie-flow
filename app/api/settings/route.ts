@@ -386,7 +386,8 @@ export async function GET(req: Request) {
       .bind(u.id)
       .first<R>();
     const rows = (
-        await env.DB.prepare("SELECT * FROM settings ORDER BY key").all<R>()
+        // Icon choices of each project are kept in this table too, but are not app settings.
+        await env.DB.prepare("SELECT * FROM settings WHERE key NOT LIKE 'project_switch_icons:%' ORDER BY key").all<R>()
       ).results,
       values = { ...defaults };
     for (const row of rows) {
