@@ -872,3 +872,182 @@ a.sim-btn {
   border-color: #0284c7;
   box-shadow: 0 0 0 3px rgba(2, 132, 199, 0.12);
 }
+
+/* project switch icons: panel drawn from the switch list, boxes at the real key positions */
+.sim-tplate {
+  position: relative;
+  width: min(100%, 620px, calc(42vh * var(--ratio)));
+  flex: none;
+  background: linear-gradient(145deg, #1e293b, #0b1120 60%);
+  border-radius: 10px;
+  box-shadow: 0 0 0 3px #94a3b8, 0 14px 30px rgba(15, 23, 42, 0.35);
+}
+.sim-key.sim-tkey {
+  position: absolute;
+  transform: translate(-50%, -50%) !important;
+  aspect-ratio: 1;
+  height: auto !important;
+  min-width: 0 !important;
+  min-height: 0 !important;
+  padding: 0 !important;
+  border-radius: 18% !important;
+  transition: background 0.12s, border-color 0.12s !important; /* not the position */
+  container-type: inline-size;
+  border-color: rgba(148, 163, 184, 0.9) !important;
+}
+.sim-key.sim-tkey img {
+  width: 74%;
+  max-width: none;
+}
+.sim-key.sim-tkey .sim-key-label {
+  font-size: min(12px, 31cqw);
+  letter-spacing: 0;
+  white-space: nowrap;
+}
+.sim-tdot {
+  position: absolute;
+  width: 5px;
+  height: 5px;
+  margin: -2.5px;
+  border-radius: 50%;
+  background: #38bdf8;
+}
+.sim-tsocket {
+  position: absolute;
+  aspect-ratio: 1;
+  transform: translate(-50%, -50%);
+}
+.sim-tsocket i {
+  position: absolute;
+  width: 24%;
+  height: 24%;
+  border-radius: 50%;
+  background: #94a3b8;
+}
+.sim-tsocket.heavy i {
+  width: 32%;
+  height: 32%;
+}
+.sim-tsocket i:nth-child(1) {
+  top: 2%;
+  left: 50%;
+  transform: translateX(-50%);
+}
+.sim-tsocket i:nth-child(2) {
+  bottom: 2%;
+  left: 0;
+}
+.sim-tsocket i:nth-child(3) {
+  bottom: 2%;
+  right: 0;
+}
+.sim-saved {
+  color: #15803d;
+  font-weight: 600;
+}
+.sim-error {
+  color: #b91c1c;
+  font-size: 13px;
+  margin: 0;
+}
+
+.sim-choices {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+.sim-choice {
+  display: flex !important;
+  flex-direction: column;
+  align-items: flex-start !important;
+  gap: 3px;
+  height: auto !important;
+  padding: 12px 14px !important;
+  text-align: left;
+  white-space: normal !important;
+  border: 1px solid #cbd5e1 !important;
+  border-radius: 12px !important;
+  background: #ffffff !important;
+  color: #0f172a !important;
+  cursor: pointer;
+}
+.sim-choice b {
+  font-size: 14px;
+}
+.sim-choice span {
+  font-size: 12.5px;
+  font-weight: 500;
+  color: #475569;
+}
+.sim-choice.active {
+  border-color: #0284c7 !important;
+  background: #f0f9ff !important;
+  box-shadow: inset 0 0 0 1px #0284c7 !important;
+}
+.sim-dialog-back {
+  position: fixed;
+  inset: 0;
+  z-index: 1000; /* above the phone tab bar (900) */
+  display: grid;
+  place-items: center;
+  padding: 16px;
+  background: rgba(15, 23, 42, 0.55);
+  overflow-y: auto;
+}
+.sim-dialog {
+  width: min(520px, 100%);
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 22px;
+  border-radius: 16px;
+  background: #ffffff;
+  color: #0f172a;
+  box-shadow: 0 25px 70px -12px rgba(15, 23, 42, 0.4);
+}
+.sim-dialog h2 {
+  margin: 0;
+  font-weight: 700;
+  font-size: 19px;
+}
+.sim-dialog-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+@media (max-width: 560px) {
+  .sim-choices {
+    grid-template-columns: 1fr;
+  }
+}
+@media (max-width: 960px) {
+  /* Let the whole project drawer scroll on this tab, so its header moves away and
+     the panel stays visible above the icon sheet. */
+  .projectdrawer:has(.sim-wrap) {
+    overflow-y: auto;
+  }
+  .projectdrawer:has(.sim-wrap) > * {
+    flex: none;
+  }
+  .projectdrawer:has(.sim-wrap) > main {
+    overflow: visible;
+  }
+  /* the phone tab bar covers the bottom of the drawer */
+  .projectdrawer .sim-palette:not(.idle) {
+    height: 50vh;
+    max-height: 50vh;
+    padding-bottom: calc(86px + env(safe-area-inset-bottom));
+  }
+  .projectdrawer .sim-wrap.picking {
+    padding-bottom: 50vh;
+  }
+  .projectdrawer .sim-stage {
+    scroll-margin-bottom: calc(50vh + 8px);
+  }
+  .sim-wrap.picking .sim-tplate {
+    width: min(100%, calc(32vh * var(--ratio)));
+  }
+}
+.sim-wrapnames .sim-board-chip span {
+  white-space: normal;
+}

@@ -17,6 +17,7 @@ import {
   type Slot,
 } from "./switch-panel-layout";
 import { IconPalette, Panel } from "./switch-panel-ui";
+import type { PanelTemplate } from "../lib/switch-panel-templates";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- survey / quotation JSON is untyped
 type R = Record<string, any>;
@@ -28,7 +29,24 @@ type R = Record<string, any>;
 const esc = (s: unknown) =>
   String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
 
+function templateHtml(b: MarkedBoard, t: PanelTemplate, origin: string) {
+  const width = Math.min(85, t.w * 0.067);
+  const mark = (x: number, y: number, size: number, cls: string, inner = "") =>
+    `<div class="${cls}" style="position:absolute;left:${x}%;top:${y}%;width:${size}%;aspect-ratio:1;min-height:0;transform:translate(-50%,-50%)">${inner}</div>`;
+  return `<div style="position:relative;flex:0 0 auto;width:${width.toFixed(0)}mm;aspect-ratio:${t.w}/${t.h};border:1.5px solid #0f172a;border-radius:3mm">
+    ${t.sockets.map((s) => mark(s.x, s.y, (t.h * 22) / t.w, "sock", "◦ ◦ ◦")).join("")}
+    ${t.dots.flatMap((d) => [0, 1, 2, 3].map((i) => mark(d.x, d.top + ((d.bottom - d.top) * i) / 3, 1, "dot"))).join("")}
+    ${t.slots
+      .map((s) => {
+        const icon = b.icons[s.id];
+        return mark(s.x, s.y, t.box, "k tk", icon ? `<img src="${origin}${switchIconSrc(icon)}">` : `<em>${esc(s.short)}</em>`);
+      })
+      .join("")}
+  </div>`;
+}
+
 function panelHtml(b: MarkedBoard, origin: string) {
+  if (b.template) return templateHtml(b, b.template, origin);
   const L = layoutBoard(b);
   const cell = (s: Slot | null) => {
     if (!s) return `<div class="k e"></div>`;
@@ -42,6 +60,9 @@ function panelHtml(b: MarkedBoard, origin: string) {
     ${L.socketCols ? `<div class="socks">${Array.from({ length: b.sockets }, () => `<div class="sock">◦ ◦ ◦</div>`).join("")}</div>` : ""}
   </div>`;
 }
+
+/** The keys of a panel that take an icon, in order. */
+const slotsOf = (b: MarkedBoard): { id: string; label: string }[] => b.template?.slots || layoutBoard(b).slots;
 
 const keySummary = (b: MarkedBoard) =>
   [
@@ -58,7 +79,7 @@ const keySummary = (b: MarkedBoard) =>
  * A4 icon map for the supplier. No room names or customer details: each panel
  * carries its variant (model, Wi-Fi / Zigbee, glass / acrylic, colour) instead.
  */
-function printSheet(boards: MarkedBoard[], meta: { reference?: string }) {
+export function printSheet(boards: MarkedBoard[], meta: { reference?: string }) {
   const origin = window.location.origin;
   const summary = new Map<string, number>();
   for (const b of boards) {
@@ -70,9 +91,8 @@ function printSheet(boards: MarkedBoard[], meta: { reference?: string }) {
     .join("");
   const body = boards
     .map((b, i) => {
-      const L = layoutBoard(b);
       const v = b.variant || {};
-      const rowsHtml = L.slots
+      const rowsHtml = slotsOf(b)
         .map((s) => {
           const n = b.icons[s.id];
           return `<tr><td>${esc(s.label)}</td><td>${n ? `<img src="${origin}${switchIconSrc(n)}">` : ""}</td><td>${n ? `<b>#${n}</b>` : "—"}</td></tr>`;
@@ -110,6 +130,7 @@ function printSheet(boards: MarkedBoard[], meta: { reference?: string }) {
     .fb{display:flex;align-items:center;gap:1mm} .fb .k{flex:1} .fb b{writing-mode:vertical-lr;font-size:8px;letter-spacing:2px}
     .k{border:1px dashed #94a3b8;border-radius:1.5mm;display:flex;flex-direction:column;align-items:center;justify-content:center;min-height:9mm;padding:.5mm}
     .k img{width:6mm;height:6mm} .k span{font-size:7.5px;font-weight:700} .k em{font-size:7px;color:#94a3b8;font-style:normal} .k.e{border-color:transparent}
+    .tk img{width:72%;height:72%;object-fit:contain} .tk{padding:0} td:first-child{white-space:nowrap} .dot{background:#0f172a;border-radius:50%}
     .sock{border:1px solid #94a3b8;border-radius:50%;aspect-ratio:1;display:grid;place-items:center;font-size:9px;color:#64748b}
     .spec{display:flex;flex-direction:column;gap:2px;min-width:38mm} .spec div{display:flex;gap:6px} .spec span{color:#64748b;min-width:15mm}
     table{border-collapse:collapse} th,td{border:1px solid #e2e8f0;padding:2px 5px;text-align:left} td img{width:14px;height:14px;display:block}
@@ -125,11 +146,11 @@ function printSheet(boards: MarkedBoard[], meta: { reference?: string }) {
   return true;
 }
 
-function downloadCsv(boards: MarkedBoard[], filename: string) {
+export function downloadCsv(boards: MarkedBoard[], filename: string) {
   const rows = [["Panel", "Size", "Model", "Protocol", "Finish", "Colour", "SKU", "Key", "Icon number", "Icon category"]];
   boards.forEach((b, i) => {
     const v = b.variant || {};
-    for (const s of layoutBoard(b).slots) {
+    for (const s of slotsOf(b)) {
       const n = b.icons[s.id];
       rows.push([`Panel ${i + 1}`, b.moduleSize, v.model || "", v.protocol || "", v.finish || "", v.colour || "", v.sku || "", s.label, n ? String(n) : "", switchIconCategory(n)]);
     }
